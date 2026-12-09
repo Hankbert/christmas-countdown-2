@@ -823,37 +823,43 @@ function addTree(x, z) {
 }
 addTree(-5.9, 1.05);
 
-function makeGlow(x, y, z, scale, color) {
+function makeGlow(x, y, z, scale, color, bright) {
   const haloMat = new THREE.SpriteMaterial({
     map: haloTex,
     color,
     transparent: true,
     depthWrite: false,
     blending: THREE.AdditiveBlending,
-    opacity: 0.95,
+    opacity: bright ? 0.95 : 0.8,
   });
   const halo = new THREE.Sprite(haloMat);
   halo.position.set(x, y, z);
   halo.scale.set(scale, scale, 1);
   scene.add(halo);
-  const bloomMat = haloMat.clone();
-  bloomMat.opacity = 0.5;
-  const bloom = new THREE.Sprite(bloomMat);
-  bloom.position.set(x, y, z);
-  bloom.scale.set(scale * 1.85, scale * 1.85, 1);
-  scene.add(bloom);
+  let bloom = null;
+  if (bright) {
+    const bloomMat = haloMat.clone();
+    bloomMat.opacity = 0.5;
+    bloom = new THREE.Sprite(bloomMat);
+    bloom.position.set(x, y, z);
+    bloom.scale.set(scale * 1.85, scale * 1.85, 1);
+    scene.add(bloom);
+  }
   const poolMat = new THREE.MeshBasicMaterial({
     map: poolTex,
     color,
     transparent: true,
     depthWrite: false,
     blending: THREE.AdditiveBlending,
-    opacity: 0.62,
+    opacity: bright ? 0.62 : 0.4,
     side: THREE.DoubleSide,
   });
-  const pool = new THREE.Mesh(new THREE.PlaneGeometry(scale * 1.45, scale * 0.9), poolMat);
+  const pool = new THREE.Mesh(
+    new THREE.PlaneGeometry(bright ? scale * 1.45 : scale * 1.15, bright ? scale * 0.9 : scale * 0.7),
+    poolMat,
+  );
   pool.rotation.x = -Math.PI / 2;
-  pool.position.set(x, 0.12, z + 0.15);
+  pool.position.set(x, bright ? 0.12 : 0.11, z + 0.15);
   scene.add(pool);
   return { halo, bloom, pool };
 }
@@ -866,19 +872,11 @@ function addLamp(x, z) {
   bulb.position.set(x, 1.34, z);
   scene.add(bulb);
   addBox(scene, 0.26, 0.05, 0.26, 0x1a140e, x, 1.5, z);
-  const light = new THREE.PointLight(0xffb15a, 3.4, 11, 1.6);
+  const light = new THREE.PointLight(0xffb15a, 2.6, 8, 2);
   light.position.set(x, 1.34, z);
   scene.add(light);
-  const glow = makeGlow(x, 1.34, z, 2.35, 0xffd08a);
-  return {
-    light,
-    mat: bulb.material,
-    phase: x * 1.3 + z,
-    base: 3.4,
-    halo: glow.halo,
-    bloom: glow.bloom,
-    pool: glow.pool,
-  };
+  const glow = makeGlow(x, 1.34, z, 1.35, 0xffc56a, false);
+  return { light, mat: bulb.material, phase: x * 1.3 + z, base: 2.6, halo: glow.halo, pool: glow.pool };
 }
 
 const lamps = [addLamp(-3.5, 1.15), addLamp(0, 1.25), addLamp(3.5, 1.15)];
@@ -1078,7 +1076,7 @@ addBox(scene, 1.22, 0.22, 0.04, CART_INK, cartX - 0.05, signY, cartZ + 0.42);
 addBox(scene, 1.12, 0.15, 0.025, 0xf3e2c0, cartX - 0.05, signY, cartZ + 0.45);
 addBox(scene, 1.16, 0.02, 0.016, CART_GOLD, cartX - 0.05, signY + 0.09, cartZ + 0.47);
 addBox(scene, 1.16, 0.02, 0.016, CART_GOLD, cartX - 0.05, signY - 0.09, cartZ + 0.47);
-const coalGlow = makeGlow(cartX, 0.74, cartZ + 0.05, 1.15, 0xffc25a);
+const coalGlow = makeGlow(cartX, 0.74, cartZ + 0.05, 1.15, 0xffc25a, true);
 const vendorRim = new THREE.PointLight(0xffc25a, 1.7, 4.2, 2);
 vendorRim.position.set(cartX - 0.2, 0.9, cartZ + 0.12);
 scene.add(vendorRim);
@@ -1356,9 +1354,8 @@ function stepLamps(time, calm) {
     lamp.light.color.setRGB(r, g, b);
     lamp.mat.color.setRGB(r, Math.min(1, g + 0.08), b * 0.7);
     lamp.light.intensity = lamp.base * flicker * lampScale;
-    lamp.halo.material.opacity = 0.95 * flicker;
-    lamp.bloom.material.opacity = 0.48 * flicker;
-    lamp.pool.material.opacity = 0.72 * flicker;
+    lamp.halo.material.opacity = 0.55 * flicker;
+    lamp.pool.material.opacity = 0.42 * flicker;
   }
   const coalFlicker = calm ? 1 : 0.82 + Math.sin(time * 6.4) * 0.12 + Math.sin(time * 2.2) * 0.06;
   coalMat.color.setRGB(1, 0.58 + 0.14 * coalFlicker, 0.2);
