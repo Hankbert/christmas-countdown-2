@@ -281,15 +281,16 @@ function paintSky(board, top, horizon) {
     [0, 0.28, 0.46],
   ];
   for (const [fx, fy, fr] of CLOUD_PUFFS) {
-    const cx = fx * w;
-    const cy = (w >= h ? fy : 0.28 + fy * 0.55) * h;
+    const cx = Math.round(fx * w);
+    const cy = Math.round((w >= h ? fy : 0.28 + fy * 0.55) * h);
     const r = fr * w;
     for (const [ox, oy, scale] of lobes) {
       const rr = r * scale;
-      const lx = cx + ox * r;
-      const ly = cy + oy * r;
-      for (let y = -rr; y <= rr; y += step) {
-        for (let x = -rr; x <= rr; x += step) {
+      const lx = Math.round(cx + ox * r);
+      const ly = Math.round(cy + oy * r);
+      const extent = Math.ceil(rr / step) * step;
+      for (let y = -extent; y <= extent; y += step) {
+        for (let x = -extent; x <= extent; x += step) {
           const nx = x / rr;
           let ny = y / rr;
           if (ny > 0) ny *= 1.45;
@@ -600,6 +601,15 @@ function addChimneys(g, spec) {
   }
 }
 
+const windowGlows = [];
+function addWindowGlow(parent, w, h, d, color, x, y, z) {
+  const mat = new THREE.MeshBasicMaterial({ color });
+  const mesh = new THREE.Mesh(boxGeo(w, h, d), mat);
+  mesh.position.set(x, y, z);
+  parent.add(mesh);
+  windowGlows.push({ mat, color });
+}
+
 function buildShop(spec) {
   const g = new THREE.Group();
   g.position.set(spec.x, 0, 0);
@@ -628,9 +638,9 @@ function buildShop(spec) {
   if (door.h < winTop) fillBand(g, spec.brick, -hw, hw, door.h, winTop, [[winL, winR]]);
   fillBand(g, spec.brick, -hw, hw, winTop, h, []);
 
-  addBox(g, win.w - 0.08, win.h - 0.08, 0.06, spec.glow, 0, winCy, -0.9);
-  addBox(g, 0.06, win.h, d * 0.55, spec.glow, winL + 0.04, winCy, -d * 0.28);
-  addBox(g, 0.06, win.h, d * 0.55, spec.glow, winR - 0.04, winCy, -d * 0.28);
+  addWindowGlow(g, win.w - 0.08, win.h - 0.08, 0.06, spec.glow, 0, winCy, -0.9);
+  addWindowGlow(g, 0.06, win.h, d * 0.55, spec.glow, winL + 0.04, winCy, -d * 0.28);
+  addWindowGlow(g, 0.06, win.h, d * 0.55, spec.glow, winR - 0.04, winCy, -d * 0.28);
 
   addBox(g, door.w - 0.04, door.h - 0.02, 0.08, spec.doorColor, door.x, door.h / 2, -0.22);
   addBox(g, 0.06, door.h, 0.28, spec.brick, doorL, door.h / 2, -0.06);
@@ -1015,15 +1025,15 @@ function makeBonnet(x, z) {
 
 function makeCartChild(x, z) {
   const g = new THREE.Group();
-  addBox(g, 0.06, 0.14, 0.06, 0x24180f, -0.035, 0.1, 0);
-  addBox(g, 0.06, 0.14, 0.06, 0x24180f, 0.035, 0.1, 0);
-  addBox(g, 0.16, 0.16, 0.1, 0x2a4a6a, 0, 0.26, 0);
-  addBox(g, 0.12, 0.05, 0.06, 0xc4233a, 0, 0.36, 0.04);
-  addBox(g, 0.1, 0.09, 0.09, 0xf0b48a, 0, 0.4, 0.02);
-  addEyes(g, 0.41, 0.08);
-  addBox(g, 0.12, 0.05, 0.12, 0x1c2744, 0, 0.48, 0);
-  addBox(g, 0.05, 0.1, 0.04, 0xf7f1e4, 0.1, 0.22, 0.05);
-  addBox(g, 0.04, 0.06, 0.04, 0xe7c56a, 0.1, 0.16, 0.07);
+  addBox(g, 0.08, 0.22, 0.08, 0x24180f, -0.05, 0.13, 0);
+  addBox(g, 0.08, 0.22, 0.08, 0x24180f, 0.05, 0.13, 0);
+  addBox(g, 0.24, 0.26, 0.14, 0xc8323c, 0, 0.38, 0);
+  addBox(g, 0.16, 0.06, 0.08, 0xf2c14b, 0, 0.5, 0.05);
+  addBox(g, 0.14, 0.12, 0.12, 0xf0b48a, 0, 0.58, 0.02);
+  addEyes(g, 0.6, 0.09);
+  addBox(g, 0.17, 0.08, 0.16, 0x6a3030, 0, 0.7, 0);
+  addBox(g, 0.07, 0.14, 0.05, 0xf7f1e4, 0.16, 0.32, 0.06);
+  addBox(g, 0.05, 0.08, 0.05, 0xe7c56a, 0.16, 0.24, 0.08);
   g.position.set(x, 0, z);
   scene.add(g);
 }
@@ -1082,7 +1092,7 @@ vendorRim.position.set(cartX - 0.2, 0.9, cartZ + 0.12);
 scene.add(vendorRim);
 makeVendor(cartX - 0.62, cartZ + 0.02);
 makeCustomer(cartX + 0.66, cartZ + 0.18);
-makeCartChild(cartX + 0.08, cartZ + 0.55);
+makeCartChild(cartX + 1.02, cartZ + 0.22);
 makeBonnet(-3.85, 1.85);
 trackSign("chestnut", "Hot Chestnuts", cartX - 0.05, signY, cartZ + 0.52);
 
@@ -1103,7 +1113,7 @@ function addShadow(parent, x, y, z, w, d) {
 addShadow(scene, cartX, 0.105, cartZ, 1.15, 0.85);
 addShadow(scene, cartX - 0.62, 0.105, cartZ + 0.02, 0.38, 0.26);
 addShadow(scene, cartX + 0.66, 0.105, cartZ + 0.18, 0.34, 0.24);
-addShadow(scene, cartX + 0.08, 0.105, cartZ + 0.55, 0.26, 0.2);
+addShadow(scene, cartX + 1.02, 0.105, cartZ + 0.22, 0.32, 0.24);
 addShadow(scene, -3.85, 0.105, 1.85, 0.32, 0.22);
 addShadow(figures[0].group, 0, 0.105, 0, 0.32, 0.22);
 addShadow(figures[1].group, 0, 0.105, 0, 0.34, 0.24);
@@ -1114,13 +1124,127 @@ for (let i = 0; i < 4; i += 1) {
     map: wispTex,
     transparent: true,
     depthWrite: false,
-    opacity: 0.9,
+    opacity: 0.5,
     color: 0xffffff,
   });
   const sprite = new THREE.Sprite(mat);
-  sprite.scale.set(0.16, 0.16, 0.16);
+  sprite.scale.set(0.08, 0.08, 0.08);
   scene.add(sprite);
   wisps.push({ sprite, age: i * 0.22 });
+}
+
+const smokeTex = ditherDisc(8, 0.2, [196, 192, 186]);
+const chimneySmoke = [
+  { x: -2.6, y: 4.12, z: -0.5 },
+  { x: 6.0, y: 3.84, z: -0.5 },
+];
+const smokes = [];
+for (const src of chimneySmoke) {
+  for (let i = 0; i < 3; i += 1) {
+    const mat = new THREE.SpriteMaterial({
+      map: smokeTex,
+      transparent: true,
+      depthWrite: false,
+      opacity: 0.2,
+      color: 0xc8c2ba,
+    });
+    const sprite = new THREE.Sprite(mat);
+    sprite.scale.set(0.06, 0.08, 1);
+    scene.add(sprite);
+    smokes.push({ sprite, src, age: i * 0.34 });
+  }
+}
+
+function stepSmoke(dt, calm) {
+  for (const puff of smokes) {
+    if (!calm) puff.age += dt * 0.18;
+    const t = puff.age % 1;
+    puff.sprite.position.set(
+      puff.src.x + Math.sin(t * 6.2) * 0.035,
+      puff.src.y + 0.06 + t * 0.48,
+      puff.src.z,
+    );
+    puff.sprite.material.opacity = (1 - t) * 0.28;
+    puff.sprite.scale.set(0.045 + t * 0.05, 0.06 + t * 0.07, 1);
+  }
+}
+
+const CONFETTI_COUNT = 84;
+const confettiPos = new Float32Array(CONFETTI_COUNT * 3);
+const confettiColor = new Float32Array(CONFETTI_COUNT * 3);
+const confettiBits = [];
+const confettiPalette = [
+  [0.78, 0.196, 0.235],
+  [0.949, 0.757, 0.294],
+  [0.122, 0.541, 0.298],
+  [0.965, 0.937, 0.878],
+  [0.165, 0.416, 0.875],
+];
+for (let i = 0; i < CONFETTI_COUNT; i += 1) {
+  const color = confettiPalette[i % confettiPalette.length];
+  confettiColor[i * 3] = color[0];
+  confettiColor[i * 3 + 1] = color[1];
+  confettiColor[i * 3 + 2] = color[2];
+  confettiBits.push({
+    x: -6 + (i % 12) * 1.15,
+    y: 2.4 + (i % 5) * 0.45,
+    z: 0.6 + (i % 7) * 0.35,
+    vx: ((i % 5) - 2) * 0.35,
+    vy: 1.1 + (i % 4) * 0.35,
+  });
+}
+const confettiGeo = new THREE.BufferGeometry();
+confettiGeo.setAttribute("position", new THREE.BufferAttribute(confettiPos, 3));
+confettiGeo.setAttribute("color", new THREE.BufferAttribute(confettiColor, 3));
+const confetti = new THREE.Points(
+  confettiGeo,
+  new THREE.PointsMaterial({
+    size: 0.11,
+    vertexColors: true,
+    transparent: true,
+    depthWrite: false,
+  }),
+);
+confetti.frustumCulled = false;
+confetti.visible = false;
+scene.add(confetti);
+
+let burstStartedAt = null;
+let burstFinished = false;
+const BURST_MS = 4000;
+
+function burstAmount(now, off, calm) {
+  if (!off || calm) return 0;
+  if (burstFinished) return 0;
+  if (burstStartedAt == null) burstStartedAt = now;
+  const t = (now - burstStartedAt) / BURST_MS;
+  if (t >= 1) {
+    burstFinished = true;
+    return 0;
+  }
+  return 1 - t;
+}
+
+function stepWindows(burst) {
+  const lift = new THREE.Color(0xfff1c9);
+  for (const glow of windowGlows) {
+    glow.mat.color.setHex(glow.color);
+    if (burst > 0) glow.mat.color.lerp(lift, burst * 0.5);
+  }
+}
+
+function stepConfetti(burst) {
+  confetti.visible = burst > 0;
+  if (burst <= 0) return;
+  const fallen = 1 - burst;
+  for (let i = 0; i < CONFETTI_COUNT; i += 1) {
+    const bit = confettiBits[i];
+    confettiPos[i * 3] = bit.x + bit.vx * fallen * 1.6;
+    confettiPos[i * 3 + 1] = bit.y + 1.1 * (1 - fallen) - bit.vy * fallen * 2.4;
+    confettiPos[i * 3 + 2] = bit.z;
+  }
+  confettiGeo.attributes.position.needsUpdate = true;
+  confetti.material.opacity = Math.min(1, burst * 1.4);
 }
 
 addBox(scene, 0.22, 0.42, 0.22, 0x9a2030, -4.55, 0.24, 1.7);
@@ -1211,9 +1335,9 @@ function frameCamera() {
   const portrait = aspect < 1;
   camera.aspect = aspect;
   if (portrait) {
-    const cam = new THREE.Vector3(0.05, 1.15, 22.6);
+    const cam = new THREE.Vector3(-0.15, 1.22, 16);
     camera.position.copy(cam);
-    const look = new THREE.Vector3(0.15, 5.4, -0.25);
+    const look = new THREE.Vector3(-0.15, 3.35, -0.2);
     const fit = [
       new THREE.Vector3(-7.35, 1.5, 0.3),
       new THREE.Vector3(7.55, 2.5, 0.35),
@@ -1238,8 +1362,10 @@ function frameCamera() {
       const vFov = 2 * Math.atan(Math.tan(hFov / 2) / aspect);
       camera.fov = THREE.MathUtils.clamp(THREE.MathUtils.radToDeg(vFov), 32, 100);
       camera.updateProjectionMatrix();
-      const snowN = new THREE.Vector3(0.2, 0.1, 4.8).project(camera).y;
-      const delta = (snowN - (-0.9)) * 5;
+      const roofN = new THREE.Vector3(0.2, 2.95, 0.2).project(camera).y;
+      const snowN = new THREE.Vector3(0.2, 0.08, 3.4).project(camera).y;
+      let delta = (roofN - (-0.62)) * 3.2;
+      if (snowN < -0.9) delta += (snowN + 0.9) * 4;
       if (Math.abs(delta) < 0.03) break;
       look.y += delta;
     }
@@ -1330,11 +1456,14 @@ function refreshBoards(force) {
   }
 }
 
-function stepSnow(dt) {
+function stepSnow(dt, time, burst) {
+  const fall = fallScale * (burst > 0 ? 1 + burst * 0.8 : 1);
+  const sway = burst > 0 ? 0.34 : 0.2;
   for (let i = 0; i < SNOW_COUNT; i += 1) {
     const i3 = i * 3;
-    snowPos[i3 + 1] -= snowSpeed[i] * fallScale * dt;
-    snowPos[i3] += Math.sin(snowPos[i3 + 1] * 0.8 + i) * 0.08 * dt;
+    snowPos[i3 + 1] -= snowSpeed[i] * fall * dt;
+    snowPos[i3] += Math.sin(time * 0.55 + i * 0.37) * sway * dt;
+    snowPos[i3 + 2] += Math.cos(time * 0.32 + i * 0.21) * 0.05 * dt;
     if (snowPos[i3 + 1] < 0) {
       snowPos[i3 + 1] = 5.4 + Math.random();
       snowPos[i3] = (Math.random() - 0.5) * 20;
@@ -1369,9 +1498,9 @@ function stepWisps(dt, calm) {
   for (const wisp of wisps) {
     if (!calm) wisp.age += dt * 0.35;
     const t = wisp.age % 1;
-    wisp.sprite.position.set(cartX + 0.34 + Math.sin(t * 8) * 0.05, 0.8 + t * 0.9, cartZ + 0.38);
-    wisp.sprite.material.opacity = (1 - t) * 0.95;
-    wisp.sprite.scale.setScalar(0.22 + t * 0.22);
+    wisp.sprite.position.set(cartX + 0.05, 0.8 + t * 0.48, cartZ + 0.04);
+    wisp.sprite.material.opacity = (1 - t) * 0.5;
+    wisp.sprite.scale.setScalar(0.08 + t * 0.08);
   }
 }
 
@@ -1401,10 +1530,13 @@ function stepFigures(time, calm) {
   }
 }
 
-function stepBulbs(time, off, calm) {
+function stepBulbs(time, off, calm, burst) {
   for (const bulb of bulbs) {
-    const gain = !off ? 0.55 : (calm ? 1 : 0.55 + 0.45 * Math.sin(time * 3 + bulb.phase));
-    bulb.mat.color.setHex(bulb.base).multiplyScalar(Math.min(1, Math.max(0.25, gain)));
+    let gain = 0.55;
+    if (off && calm) gain = 1;
+    else if (off && burst > 0) gain = 0.9 + 0.55 * Math.sin(time * 11 + bulb.phase);
+    else if (off) gain = 0.55 + 0.45 * Math.sin(time * 3 + bulb.phase);
+    bulb.mat.color.setHex(bulb.base).multiplyScalar(Math.min(1.35, Math.max(0.25, gain)));
   }
 }
 
@@ -1413,11 +1545,16 @@ function animate(now) {
   const time = now / 1000;
   const dt = Math.min(0.05, (now - (animate.last || now)) / 1000);
   animate.last = now;
-  if (!reduceMotion) stepSnow(dt);
+  const off = latest ? latest.cd.off : false;
+  const burst = burstAmount(now, off, reduceMotion);
+  if (!reduceMotion) stepSnow(dt, time, burst);
   stepLamps(time, reduceMotion);
   stepWisps(dt, reduceMotion);
+  stepSmoke(dt, reduceMotion);
   stepFigures(time, reduceMotion);
-  stepBulbs(time, latest ? latest.cd.off : false, reduceMotion);
+  stepBulbs(time, off, reduceMotion, burst);
+  stepWindows(burst);
+  stepConfetti(burst);
   refreshBoards(false);
   placeSigns();
   renderer.render(scene, camera);
