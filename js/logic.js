@@ -120,19 +120,19 @@ export const VERSES = [
 ];
 
 export const DEFAULT_TINT = {
-  snow: "#f4f8ff",
-  ambient: "#e7f1fb",
-  hemiSky: "#9ed0f3",
-  hemiGround: "#d9c4a8",
-  fill: "#fff6e4",
-  skyTop: "#3b8fd8",
-  skyHorizon: "#d7eefb",
-  fall: 1,
-  flake: 0.95,
+  snow: "#e7eef8",
+  ambient: "#9aa6c4",
+  hemiSky: "#2c365c",
+  hemiGround: "#3e2c24",
+  fill: "#ffd0a4",
+  skyTop: "#1a2140",
+  skyHorizon: "#e08a62",
+  fall: 0.7,
+  flake: 0.82,
   fog: null,
   fogDensity: 0.04,
-  lamp: 1,
-  label: "festive",
+  lamp: 1.15,
+  label: "dusk",
 };
 
 function partMap(ms, timeZone) {
@@ -226,66 +226,66 @@ export function tintFromWeather(current) {
   if (!Number.isFinite(temp) || !Number.isFinite(code)) return tint;
 
   if (temp <= -8) {
-    tint.snow = "#e7f3ff";
-    tint.ambient = "#d5e6f8";
-    tint.hemiSky = "#7eb6e6";
-    tint.fill = "#e7f1ff";
-    tint.skyTop = "#2f6cb8";
-    tint.skyHorizon = "#c5e2f6";
+    tint.snow = "#e4eefc";
+    tint.ambient = "#8ea0c4";
+    tint.hemiSky = "#243056";
+    tint.fill = "#d5e4ff";
+    tint.skyTop = "#12182e";
+    tint.skyHorizon = "#c47a6a";
     tint.label = "cold";
   } else if (temp >= 4) {
-    tint.snow = "#fff3e4";
-    tint.ambient = "#f6e6da";
-    tint.hemiSky = "#f0c9a4";
-    tint.fill = "#ffe6c8";
-    tint.skyTop = "#5aa6e0";
-    tint.skyHorizon = "#f6dec4";
+    tint.snow = "#f3e6d8";
+    tint.ambient = "#c4b0a0";
+    tint.hemiSky = "#4a3a48";
+    tint.fill = "#ffd0b0";
+    tint.skyTop = "#243056";
+    tint.skyHorizon = "#e7a07a";
     tint.label = "mild";
   } else {
     tint.label = "cool";
   }
 
   if (code === 0) {
-    tint.lamp = 0.92;
+    tint.lamp = 0.95;
   } else if (code <= 3) {
-    tint.lamp = 1.05;
-    tint.skyTop = "#6e97c2";
-    tint.skyHorizon = "#d5e4f0";
+    tint.lamp = 1.12;
+    tint.skyTop = "#2a3148";
+    tint.skyHorizon = "#c98a72";
     tint.label = `${tint.label}-cloud`;
   }
 
   if (code === 45 || code === 48) {
-    tint.fog = "#d5e4f2";
+    tint.fog = "#8a8494";
     tint.fogDensity = 0.045;
-    tint.flake = 0.5;
-    tint.fall = 0.35;
-    tint.lamp = 1.2;
-    tint.snow = "#f4f7fb";
-    tint.skyTop = "#b7c9d6";
-    tint.skyHorizon = "#e4eef5";
+    tint.flake = 0.45;
+    tint.fall = 0.3;
+    tint.lamp = 1.25;
+    tint.snow = "#e4e4ec";
+    tint.skyTop = "#6a7080";
+    tint.skyHorizon = "#c4b4a8";
     tint.label = "fog";
   } else if ((code >= 51 && code <= 67) || (code >= 80 && code <= 82)) {
-    tint.snow = "#d5dee8";
-    tint.ambient = "#d0d8e4";
-    tint.fill = "#d5e0ea";
-    tint.fall = 0.65;
-    tint.flake = 0.72;
-    tint.skyTop = "#5d7f9c";
-    tint.skyHorizon = "#c5d0da";
+    tint.snow = "#c5d0dc";
+    tint.ambient = "#8a96a8";
+    tint.fill = "#d5c8bc";
+    tint.fall = 0.55;
+    tint.flake = 0.7;
+    tint.skyTop = "#1a2438";
+    tint.skyHorizon = "#a87868";
     tint.label = "wet";
   } else if ((code >= 71 && code <= 77) || code === 85 || code === 86) {
-    tint.snow = "#ffffff";
-    tint.fall = 1.45;
-    tint.flake = 1;
-    tint.skyTop = "#7aa4c8";
-    tint.skyHorizon = "#e7eef5";
+    tint.snow = "#f7fbff";
+    tint.fall = 1.05;
+    tint.flake = 0.95;
+    tint.skyTop = "#243044";
+    tint.skyHorizon = "#d0c4bc";
     tint.label = "snow";
   } else if (code >= 95) {
-    tint.snow = "#d9e3ee";
-    tint.ambient = "#c5d0e0";
-    tint.lamp = 1.25;
-    tint.skyTop = "#3d5270";
-    tint.skyHorizon = "#9aabbd";
+    tint.snow = "#c8d0dc";
+    tint.ambient = "#7a8498";
+    tint.lamp = 1.3;
+    tint.skyTop = "#10141f";
+    tint.skyHorizon = "#6a5048";
     tint.label = "storm";
   }
 

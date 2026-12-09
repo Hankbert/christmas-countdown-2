@@ -9,11 +9,14 @@ import {
 } from "./logic.js";
 
 const SANS = '"Liberation Sans", "DejaVu Sans", "Noto Sans", sans-serif';
-const SERIF = '"Liberation Serif", "DejaVu Serif", "Noto Serif", Georgia, serif';
-const PIXEL = 2;
+const PIXEL = 1;
+const SHOP_D = 1.7;
+const GLASS = 0xffe1a8;
+const SNOW_CAP = 0xf4f8ff;
 
 const canvas = document.getElementById("view");
 const readout = document.getElementById("readout");
+const signRoot = document.getElementById("signs");
 
 const renderer = new THREE.WebGLRenderer({
   canvas,
@@ -28,7 +31,7 @@ renderer.setPixelRatio(1);
 renderer.setClearColor(DEFAULT_TINT.skyTop);
 
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(32, 1, 0.1, 90);
+const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 120);
 
 const geos = new Map();
 const basics = new Map();
@@ -61,11 +64,11 @@ function addBox(parent, w, h, d, colorOrMat, x, y, z) {
   return mesh;
 }
 
-function makeTex(source, nearest) {
+function makeTex(source) {
   const tex = new THREE.CanvasTexture(source);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.magFilter = nearest ? THREE.NearestFilter : THREE.LinearFilter;
-  tex.minFilter = nearest ? THREE.NearestFilter : THREE.LinearFilter;
+  tex.magFilter = THREE.NearestFilter;
+  tex.minFilter = THREE.NearestFilter;
   tex.generateMipmaps = false;
   tex.needsUpdate = true;
   return tex;
@@ -202,24 +205,6 @@ function paintVerse(board, verse) {
   }
 }
 
-function paintSign(label) {
-  const board = document.createElement("canvas");
-  board.width = 128;
-  board.height = 32;
-  const ctx = board.getContext("2d");
-  ctx.fillStyle = "#2a2118";
-  ctx.fillRect(0, 0, 128, 32);
-  ctx.fillStyle = "#f2c14b";
-  ctx.fillRect(0, 0, 128, 4);
-  ctx.fillRect(0, 28, 128, 4);
-  ctx.font = `bold 18px ${SANS}`;
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  ctx.fillStyle = "#fff6df";
-  ctx.fillText(label, 64, 16);
-  return makeTex(board, true);
-}
-
 function makeBrick(palette, repeatX, repeatY) {
   const board = document.createElement("canvas");
   board.width = 32;
@@ -235,11 +220,11 @@ function makeBrick(palette, repeatX, repeatY) {
       ctx.fillRect(x, row * 8 + 1, 11, 6);
     }
   }
-  const tex = makeTex(board, true);
+  const tex = makeTex(board);
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(repeatX, repeatY);
-  return new THREE.MeshBasicMaterial({ map: tex });
+  return new THREE.MeshLambertMaterial({ map: tex, color: 0xb7a79c });
 }
 
 function paintCobbles() {
@@ -247,66 +232,106 @@ function paintCobbles() {
   board.width = 32;
   board.height = 32;
   const ctx = board.getContext("2d");
-  const stones = ["#8d847c", "#9a9088", "#7e756e", "#a89c92", "#6e6762"];
+  const stones = ["#6e6862", "#7d756e", "#5e5854", "#8a8078", "#4e4944"];
   for (let y = 0; y < 4; y += 1) {
     for (let x = 0; x < 4; x += 1) {
       const ox = (y % 2) * 4;
       ctx.fillStyle = stones[(x + y) % stones.length];
       ctx.fillRect((x * 8 + ox) % 32, y * 8, 7, 7);
-      ctx.fillStyle = "#d5dde6";
+      ctx.fillStyle = "#c5ced8";
       ctx.fillRect((x * 8 + ox) % 32, y * 8, 7, 2);
     }
   }
-  const tex = makeTex(board, true);
+  const tex = makeTex(board);
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(14, 6);
   return tex;
 }
 
+const CLOUD_PUFFS = [
+  [78, 42, 36], [108, 56, 22], [52, 62, 16],
+  [196, 34, 40], [232, 50, 24], [168, 64, 14],
+  [292, 78, 26], [262, 92, 16], [34, 96, 18],
+];
+
 function paintSky(board, top, horizon) {
   const ctx = board.getContext("2d");
   const w = board.width;
   const h = board.height;
+  ctx.clearRect(0, 0, w, h);
   const sky = new THREE.Color(top);
   const haze = new THREE.Color(horizon);
-  const bands = 6;
+  const bands = 8;
   for (let i = 0; i < bands; i += 1) {
-    const color = sky.clone().lerp(haze, i / (bands - 1) * 0.45);
+    const color = sky.clone().lerp(haze, (i / (bands - 1)) ** 1.35);
     ctx.fillStyle = `#${color.getHexString()}`;
     const y = Math.floor((i * h) / bands);
     const next = Math.floor(((i + 1) * h) / bands);
     ctx.fillRect(0, y, w, next - y + 1);
   }
-  ctx.fillStyle = "#f7fbff";
-  const clouds = [
-    [2, 4, 14, 6],
-    [20, 3, 16, 7],
-    [36, 8, 10, 5],
-    [8, 14, 12, 5],
-    [24, 16, 14, 6],
-    [40, 18, 8, 4],
-  ];
-  for (const [x, y, cw, ch] of clouds) {
-    ctx.fillStyle = "#e7eef6";
-    ctx.fillRect(x, y, cw, ch);
-    ctx.fillStyle = "#ffffff";
-    ctx.fillRect(x + 1, y + 1, Math.max(2, cw - 4), Math.max(2, ch - 3));
+  const shades = ["#f4eadf", "#c9bed2", "#6d6784"];
+  const step = 5;
+  for (const [cx, cy, r] of CLOUD_PUFFS) {
+    for (let y = -r; y <= r; y += step) {
+      for (let x = -r; x <= r; x += step) {
+        const wobble = Math.sin(x * 0.23 + cx * 0.07) * 0.16 + Math.cos(y * 0.19 + cy * 0.05) * 0.12;
+        const d = Math.hypot(x, y) / (r * (0.86 + wobble));
+        if (d > 1) continue;
+        let shade = shades[2];
+        if (y < -r * 0.18) shade = shades[0];
+        else if (y < r * 0.22) shade = shades[1];
+        ctx.fillStyle = shade;
+        ctx.fillRect(cx + x, cy + y, step, step);
+      }
+    }
   }
 }
 
+function ditherDisc(size, inner, rgb) {
+  const board = document.createElement("canvas");
+  board.width = size;
+  board.height = size;
+  const ctx = board.getContext("2d");
+  const bayer = [
+    [0, 8, 2, 10],
+    [12, 4, 14, 6],
+    [3, 11, 1, 9],
+    [15, 7, 13, 5],
+  ];
+  for (let y = 0; y < size; y += 1) {
+    for (let x = 0; x < size; x += 1) {
+      const dx = (x + 0.5) / size - 0.5;
+      const dy = (y + 0.5) / size - 0.5;
+      const dist = Math.hypot(dx, dy) * 2;
+      if (dist > 1) continue;
+      const thresh = bayer[y % 4][x % 4] / 16;
+      const glow = dist < inner ? 1 : 1 - (dist - inner) / (1 - inner);
+      if (glow <= thresh) continue;
+      const alpha = dist < inner ? 0.95 : 0.35 + glow * 0.6;
+      ctx.fillStyle = `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, ${alpha})`;
+      ctx.fillRect(x, y, 1, 1);
+    }
+  }
+  return makeTex(board);
+}
+
+const haloTex = ditherDisc(48, 0.18, [255, 196, 110]);
+const poolTex = ditherDisc(48, 0.08, [255, 170, 80]);
+const wispTex = ditherDisc(16, 0.2, [230, 226, 220]);
+
 const skyCanvas = document.createElement("canvas");
-skyCanvas.width = 48;
-skyCanvas.height = 32;
+skyCanvas.width = 320;
+skyCanvas.height = 200;
 paintSky(skyCanvas, DEFAULT_TINT.skyTop, DEFAULT_TINT.skyHorizon);
-const skyTex = makeTex(skyCanvas, true);
+const skyTex = makeTex(skyCanvas);
 scene.background = skyTex;
 
-const ambient = new THREE.AmbientLight(DEFAULT_TINT.ambient, 0.72);
-const hemi = new THREE.HemisphereLight(DEFAULT_TINT.hemiSky, DEFAULT_TINT.hemiGround, 0.55);
+const ambient = new THREE.AmbientLight(DEFAULT_TINT.ambient, 0.48);
+const hemi = new THREE.HemisphereLight(DEFAULT_TINT.hemiSky, DEFAULT_TINT.hemiGround, 0.38);
 hemi.position.set(0, 6, 2);
-const fill = new THREE.DirectionalLight(DEFAULT_TINT.fill, 0.7);
-fill.position.set(-3, 6, 8);
+const fill = new THREE.DirectionalLight(DEFAULT_TINT.fill, 0.32);
+fill.position.set(-4, 7, 6);
 scene.add(ambient, hemi, fill);
 
 const BRICKS = {
@@ -332,70 +357,254 @@ const streetMat = new THREE.MeshLambertMaterial({ map: paintCobbles(), color: 0x
 const ground = new THREE.Mesh(new THREE.BoxGeometry(32, 0.4, 9.2), streetMat);
 ground.position.set(0, -0.2, 3.6);
 scene.add(ground);
-addBox(scene, 26, 0.08, 6.4, 0xe7eef6, -0.3, 0.05, 3.3);
-addBox(scene, 26, 0.1, 0.16, 0x4a4038, -0.3, 0.1, 6.45);
+addBox(scene, 26, 0.08, 6.4, 0xd5dee8, -0.3, 0.05, 3.3);
+addBox(scene, 26, 0.1, 0.16, 0x3a342c, -0.3, 0.1, 6.45);
 
-const SHOP_H = 2.42;
-const SHOP_D = 1.7;
+function subtractIntervals(span, holes) {
+  let segs = [span];
+  for (const [a, b] of holes) {
+    const next = [];
+    for (const [s, e] of segs) {
+      if (b <= s || a >= e) {
+        next.push([s, e]);
+        continue;
+      }
+      if (a > s) next.push([s, Math.min(a, e)]);
+      if (b < e) next.push([Math.max(b, s), e]);
+    }
+    segs = next.filter(([s, e]) => e - s > 0.04);
+  }
+  return segs;
+}
+
+function fillBand(g, mat, x0, x1, y0, y1, holes) {
+  if (y1 - y0 < 0.04) return;
+  for (const [s, e] of subtractIntervals([x0, x1], holes)) {
+    addBox(g, e - s, y1 - y0, 0.26, mat, (s + e) / 2, (y0 + y1) / 2, 0);
+  }
+}
+
+function addSash(g, x, y, w, h) {
+  addBox(g, w, h, 0.08, 0x24180f, x, y, 0.03);
+  const pane = new THREE.Mesh(boxGeo(w - 0.08, h - 0.08, 0.025), basic(GLASS));
+  pane.position.set(x, y, 0.11);
+  g.add(pane);
+  addBox(g, 0.035, h - 0.1, 0.03, 0x3a2a1c, x, y, 0.15);
+  addBox(g, w - 0.1, 0.035, 0.03, 0x3a2a1c, x, y, 0.15);
+  addBox(g, w + 0.04, 0.04, 0.05, SNOW_CAP, x, y - h / 2 - 0.02, 0.1);
+}
+
+function addWreath(g, x, y) {
+  addBox(g, 0.16, 0.045, 0.03, 0x1c6b32, x, y, 0.18);
+  addBox(g, 0.045, 0.16, 0.03, 0x1c6b32, x, y, 0.18);
+  addBox(g, 0.07, 0.05, 0.03, 0xc4233a, x, y - 0.02, 0.21);
+  addBox(g, 0.04, 0.04, 0.02, 0xf2c14b, x + 0.04, y + 0.02, 0.22);
+}
+
+function addAwning(g, win) {
+  const y = win.bottom + win.h + 0.08;
+  const span = win.w + 0.4;
+  const stripes = 7;
+  for (let i = 0; i < stripes; i += 1) {
+    const color = i % 2 ? 0x8e2a3a : 0xf3e6d0;
+    const slice = span / stripes;
+    addBox(g, slice - 0.015, 0.045, 0.42, color, -span / 2 + (i + 0.5) * slice, y, 0.26);
+  }
+  for (let i = 0; i < 6; i += 1) {
+    addBox(g, 0.09, 0.07, 0.07, 0x8e2a3a, -span / 2 + 0.18 + i * (span / 6), y - 0.06, 0.44);
+  }
+}
+
+function addBow(g, win) {
+  const top = win.bottom + win.h;
+  const posts = [
+    [-win.w / 2 + 0.06, 0.14],
+    [-win.w / 2 + 0.38, 0.3],
+    [win.w / 2 - 0.38, 0.3],
+    [win.w / 2 - 0.06, 0.14],
+  ];
+  for (const [x, z] of posts) {
+    addBox(g, 0.07, win.h, 0.07, 0xf4ead8, x, win.bottom + win.h / 2, z);
+    addBox(g, 0.16, 0.06, 0.1, 0xf4ead8, x, top, z);
+    addBox(g, 0.16, 0.06, 0.1, 0xf4ead8, x, win.bottom, z);
+  }
+  addBox(g, 0.7, 0.07, 0.1, 0xf4ead8, 0, top, 0.36);
+  addBox(g, 0.7, 0.07, 0.1, 0xe7d3bc, 0, win.bottom, 0.36);
+  const sideW = 0.22;
+  const sideH = win.h - 0.16;
+  for (const side of [-1, 1]) {
+    const x = side * (win.w / 2 - 0.22);
+    const pane = new THREE.Mesh(boxGeo(sideW, sideH, 0.03), basic(GLASS));
+    pane.position.set(x, win.bottom + win.h / 2, 0.2);
+    g.add(pane);
+    addBox(g, 0.03, sideH, 0.03, 0x3a2a1c, x, win.bottom + win.h / 2, 0.23);
+  }
+}
+
+function addTimberFront(g, win) {
+  const top = win.bottom + win.h;
+  addBox(g, 0.1, win.h + 0.2, 0.12, 0x4a301c, -win.w / 2 - 0.02, win.bottom + win.h / 2, 0.12);
+  addBox(g, 0.1, win.h + 0.2, 0.12, 0x4a301c, win.w / 2 + 0.02, win.bottom + win.h / 2, 0.12);
+  addBox(g, win.w + 0.24, 0.12, 0.12, 0x4a301c, 0, top + 0.02, 0.12);
+  addBox(g, win.w + 0.1, 0.08, 0.1, 0x6b4a2c, 0, win.bottom, 0.1);
+    const cells = 6;
+  const cell = 0.14;
+  const span = cells * cell;
+  for (let i = 0; i < cells; i += 1) {
+    const x = -span / 2 + cell / 2 + i * cell;
+    addSash(g, x, top - 0.1, cell - 0.03, cell - 0.03);
+  }
+}
+
+function addArch(g, win) {
+  const radius = win.w / 2;
+  const base = win.bottom + win.h * 0.62;
+  addBox(g, 0.32, 0.32, 0.14, 0xf3e6d2, -win.w / 2 + 0.14, win.bottom + win.h - 0.14, 0.12);
+  addBox(g, 0.32, 0.32, 0.14, 0xf3e6d2, win.w / 2 - 0.14, win.bottom + win.h - 0.14, 0.12);
+  for (let i = 0; i <= 10; i += 1) {
+    const a = Math.PI * (i / 10);
+    addBox(
+      g,
+      0.12,
+      0.12,
+      0.14,
+      0xf3e6d2,
+      Math.cos(a) * (radius - 0.02),
+      base + Math.sin(a) * radius * 0.9,
+      0.18,
+    );
+  }
+}
+
+function addRoof(g, spec) {
+  const w = spec.width;
+  const h = spec.height;
+  const d = SHOP_D;
+  if (spec.roof === "gable") {
+    const steps = 6;
+    const peak = 0.7;
+    for (let i = 0; i < steps; i += 1) {
+      const t = (i + 1) / steps;
+      const ww = w * (1 - t * 0.88);
+      const yy = h + (i + 0.5) * (peak / steps);
+      addBox(g, ww, peak / steps + 0.02, 0.24, spec.brick, 0, yy, 0.04);
+      addBox(g, ww + 0.08, 0.045, 0.3, SNOW_CAP, 0, yy + 0.03, 0.02);
+    }
+    const left = addBox(g, w * 0.58, 0.05, d * 0.62, SNOW_CAP, -w * 0.16, h + 0.34, -d * 0.22);
+    left.rotation.z = 0.42;
+    const right = addBox(g, w * 0.58, 0.05, d * 0.62, SNOW_CAP, w * 0.16, h + 0.34, -d * 0.22);
+    right.rotation.z = -0.42;
+    for (let i = -4; i <= 4; i += 1) {
+      addBox(g, 0.07, 0.06, 0.08, 0xf3e6d2, i * 0.28, h - 0.01, 0.14);
+    }
+  } else if (spec.roof === "stepped") {
+    const layers = [
+      [0, 0.08, w + 0.1],
+      [-0.9, 0.24, w * 0.22],
+      [0.9, 0.24, w * 0.22],
+      [-0.38, 0.42, w * 0.26],
+      [0.38, 0.42, w * 0.26],
+      [0, 0.64, w * 0.2],
+    ];
+    for (const [x, rise, ww] of layers) {
+      addBox(g, ww, 0.12, 0.28, spec.brick, x, h + rise, 0.02);
+      addBox(g, ww + 0.04, 0.045, 0.34, SNOW_CAP, x, h + rise + 0.07, 0.02);
+    }
+    addBox(g, w + 0.08, 0.08, 0.16, 0x24304a, 0, h + 0.02, 0.1);
+  } else if (spec.roof === "pitch") {
+    addBox(g, w + 0.24, 0.12, 0.28, 0xe7d3bc, 0, h + 0.02, 0.08);
+    addBox(g, w + 0.1, 0.06, 0.1, 0xc4a888, 0, h + 0.1, 0.16);
+    const left = addBox(g, w * 0.58, 0.07, d + 0.15, 0x6a4030, -w * 0.2, h + 0.28, -d / 2);
+    left.rotation.z = 0.32;
+    const right = addBox(g, w * 0.58, 0.07, d + 0.15, 0x6a4030, w * 0.2, h + 0.28, -d / 2);
+    right.rotation.z = -0.32;
+    addBox(g, w * 0.36, 0.06, d * 0.4, SNOW_CAP, 0, h + 0.48, -d * 0.28);
+  } else {
+    addBox(g, w + 0.16, 0.1, 0.22, spec.cornice, 0, h - 0.02, 0.08);
+    addBox(g, w + 0.26, 0.08, d + 0.2, 0xcbb8a4, 0, h + 0.06, -d / 2);
+    addBox(g, w + 0.34, 0.07, d + 0.28, SNOW_CAP, 0, h + 0.14, -d / 2);
+  }
+}
+
+function addChimneys(g, spec) {
+  const extra = spec.roof === "gable" ? 0.95 : spec.roof === "stepped" ? 0.62 : spec.roof === "pitch" ? 0.55 : 0.36;
+  for (const cx of spec.chimneys) {
+    const top = spec.height + extra;
+    addBox(g, 0.22, 0.34, 0.22, spec.brick, cx, top, -SHOP_D * 0.32);
+    addBox(g, 0.28, 0.05, 0.28, SNOW_CAP, cx, top + 0.18, -SHOP_D * 0.32);
+    addBox(g, 0.1, 0.06, 0.1, 0x2a2420, cx, top + 0.24, -SHOP_D * 0.32);
+  }
+}
 
 function buildShop(spec) {
   const g = new THREE.Group();
   g.position.set(spec.x, 0, 0);
   scene.add(g);
   const w = spec.width;
-  const h = SHOP_H;
+  const h = spec.height;
   const d = SHOP_D;
   const hw = w / 2;
   const win = spec.win;
+  const door = spec.door;
+  const winTop = win.bottom + win.h;
   const winCy = win.bottom + win.h / 2;
-  const pier = (w - win.w) / 2;
-  const upperBottom = win.bottom + win.h;
-  const upperH = h - upperBottom;
+  const doorL = door.x - door.w / 2;
+  const doorR = door.x + door.w / 2;
+  const winL = -win.w / 2;
+  const winR = win.w / 2;
 
-  addBox(g, 0.16, h, d, spec.brick, -hw + 0.08, h / 2, -d / 2);
-  addBox(g, 0.16, h, d, spec.brick, hw - 0.08, h / 2, -d / 2);
+  addBox(g, 0.14, h, d, spec.brick, -hw + 0.07, h / 2, -d / 2);
+  addBox(g, 0.14, h, d, spec.brick, hw - 0.07, h / 2, -d / 2);
   addBox(g, w, h, 0.14, spec.brick, 0, h / 2, -d + 0.07);
-  addBox(g, w - 0.2, 0.08, d - 0.2, 0x6d5844, 0, 0.04, -d / 2);
-  addBox(g, w, win.bottom, 0.2, spec.brick, 0, win.bottom / 2, -0.08);
-  addBox(g, w, upperH, 0.2, spec.brick, 0, upperBottom + upperH / 2, -0.08);
-  addBox(g, pier, win.h, 0.42, spec.brick, -hw + pier / 2, winCy, 0.02);
-  addBox(g, pier, win.h, 0.42, spec.brick, hw - pier / 2, winCy, 0.02);
-  addBox(g, win.w + 0.08, 0.14, 0.1, spec.fascia, 0, upperBottom - 0.02, 0.06);
-  addBox(g, w + 0.16, 0.12, 0.22, 0xefe6d8, 0, h - 0.04, 0.02);
-  addBox(g, w + 0.24, 0.1, d + 0.2, 0xe7d3bc, 0, h + 0.06, -d / 2);
-  addBox(g, w + 0.32, 0.08, d + 0.28, 0xf7fbff, 0, h + 0.14, -d / 2);
-  addBox(g, win.w + 0.12, 0.08, 0.16, 0xf7fbff, 0, win.bottom + 0.01, 0.06);
+  addBox(g, w - 0.24, 0.06, d - 0.3, 0x5c4636, 0, 0.04, -d / 2);
 
-  addBox(g, win.w - 0.12, win.h - 0.1, 0.08, spec.interior, 0, winCy, -d + 0.28);
-  addBox(g, 0.08, win.h - 0.05, d * 0.72, spec.interior, -win.w / 2 + 0.06, winCy, -d * 0.38);
-  addBox(g, 0.08, win.h - 0.05, d * 0.72, spec.interior, win.w / 2 - 0.06, winCy, -d * 0.38);
+  fillBand(g, spec.brick, -hw, hw, 0, win.bottom, [[doorL, doorR]]);
+  const midTop = Math.min(door.h, winTop);
+  fillBand(g, spec.brick, -hw, hw, win.bottom, midTop, [[winL, winR], [doorL, doorR]]);
+  if (door.h < winTop) fillBand(g, spec.brick, -hw, hw, door.h, winTop, [[winL, winR]]);
+  fillBand(g, spec.brick, -hw, hw, winTop, h, []);
 
-  const sashY = upperBottom + Math.min(upperH * 0.62, upperH - 0.28);
-  for (const sx of spec.sashes) {
-    addBox(g, 0.36, 0.42, 0.12, 0x2c241c, sx, sashY, 0.04);
-    const pane = new THREE.Mesh(boxGeo(0.24, 0.36, 0.04), new THREE.MeshBasicMaterial({ color: spec.glass }));
-    pane.position.set(sx, sashY, 0.08);
-    g.add(pane);
-    addBox(g, 0.4, 0.05, 0.06, 0xf7fbff, sx, sashY - 0.28, 0.1);
+  addBox(g, win.w - 0.08, win.h - 0.08, 0.06, spec.glow, 0, winCy, -0.9);
+  addBox(g, 0.06, win.h, d * 0.55, spec.glow, winL + 0.04, winCy, -d * 0.28);
+  addBox(g, 0.06, win.h, d * 0.55, spec.glow, winR - 0.04, winCy, -d * 0.28);
+
+  addBox(g, door.w - 0.04, door.h - 0.02, 0.08, spec.doorColor, door.x, door.h / 2, -0.22);
+  addBox(g, 0.06, door.h, 0.28, spec.brick, doorL, door.h / 2, -0.06);
+  addBox(g, 0.06, door.h, 0.28, spec.brick, doorR, door.h / 2, -0.06);
+  addBox(g, door.w, 0.06, 0.28, spec.brick, door.x, door.h, -0.06);
+  addBox(g, 0.04, 0.08, 0.02, 0xf2c14b, door.x + door.w * 0.28, door.h * 0.48, -0.16);
+  addWreath(g, door.x - door.w * 0.12, door.h * 0.62);
+
+  if (spec.front === "awning") addAwning(g, win);
+  if (spec.front === "bow") addBow(g, win);
+  if (spec.front === "timber") addTimberFront(g, win);
+  if (spec.front === "arch") addArch(g, win);
+
+  const sashY = winTop + Math.min((h - winTop) * 0.58, (h - winTop) - 0.28);
+  if (spec.front === "timber") {
+    const cell = 0.22;
+    const cols = 5;
+    const span = cols * (cell + 0.04);
+    for (let i = 0; i < cols; i += 1) {
+      const x = -span / 2 + cell / 2 + i * (cell + 0.04);
+      addSash(g, x, sashY, cell, cell);
+    }
+  } else {
+    for (const sx of spec.sashes) addSash(g, sx, sashY, 0.34, 0.46);
   }
 
-  for (const cx of spec.chimneys) {
-    addBox(g, 0.26, 0.32, 0.26, spec.brick, cx, h + 0.28, -d * 0.42);
-    addBox(g, 0.32, 0.05, 0.32, 0xf7fbff, cx, h + 0.46, -d * 0.42);
-  }
+  addRoof(g, spec);
+  addChimneys(g, spec);
 
-  if (spec.sign) {
-    const mat = new THREE.MeshBasicMaterial({ map: paintSign(spec.sign) });
-    const sign = new THREE.Mesh(new THREE.PlaneGeometry(1.42, 0.26), mat);
-    sign.position.set(0, upperBottom + 0.02, 0.14);
-    g.add(sign);
-  }
-
-  if (spec.doorSide) {
-    const doorX = spec.doorSide * (win.w / 2 + pier * 0.15);
-    addBox(g, Math.min(0.4, pier - 0.08), 0.78, 0.08, spec.door, doorX, 0.48, 0.06);
-    addBox(g, 0.1, 0.08, 0.04, 0x1f8a4c, doorX, 0.72, 0.12);
-    addBox(g, 0.08, 0.08, 0.04, 0xc4233a, doorX + 0.08, 0.66, 0.12);
+  if (spec.hang) {
+    const hx = spec.hang.x;
+    const hy = spec.hang.y;
+    addBox(g, 0.05, 0.05, 0.46, 0x2a2118, hx, hy + 0.34, 0.28);
+    addBox(g, 0.46, 0.62, 0.05, 0x24180f, hx, hy, 0.5);
+    addBox(g, 0.5, 0.04, 0.06, 0xe7c56a, hx, hy + 0.28, 0.54);
+  } else if (spec.fasciaY) {
+    addBox(g, 1.35, 0.28, 0.06, 0x24180f, 0, spec.fasciaY, 0.18);
+    addBox(g, 1.42, 0.03, 0.05, 0xe7c56a, 0, spec.fasciaY + 0.13, 0.22);
   }
 
   return { group: g, winCy, win };
@@ -404,126 +613,190 @@ function buildShop(spec) {
 const toyShop = buildShop({
   x: -1.75,
   width: 3.4,
+  height: 2.85,
   brick: BRICKS.red,
-  fascia: 0x1f8a4c,
-  interior: 0x6a1830,
-  door: 0x3d2918,
-  doorSide: -1,
-  glass: 0xf0d8a8,
-  sign: "TOYS",
-  win: { w: 2.25, h: 1.32, bottom: 0.34 },
-  sashes: [-0.7, 0, 0.7],
-  chimneys: [-0.9, 0.7],
+  cornice: 0xf3e6d2,
+  glow: 0xffb067,
+  doorColor: 0x4a3018,
+  door: { x: 1.28, w: 0.42, h: 1.12 },
+  front: "bow",
+  roof: "gable",
+  hang: { x: -1.15, y: 2.02 },
+  win: { w: 2.15, h: 1.28, bottom: 0.32 },
+  sashes: [-0.62, 0.05, 0.72],
+  chimneys: [-0.85, 0.7],
 });
 
 const bookShop = buildShop({
   x: 1.75,
   width: 3.4,
+  height: 2.6,
   brick: BRICKS.cream,
-  fascia: 0x24308a,
-  interior: 0x1c2048,
-  door: 0x4a3018,
-  doorSide: 1,
-  glass: 0xf3e2c0,
-  sign: "BOOKS",
-  win: { w: 2.25, h: 1.32, bottom: 0.34 },
-  sashes: [-0.7, 0, 0.7],
-  chimneys: [0.85],
+  cornice: 0x24304a,
+  glow: 0xffd7a1,
+  doorColor: 0x4a3018,
+  door: { x: -1.28, w: 0.46, h: 1.16 },
+  front: "timber",
+  roof: "stepped",
+  fasciaY: 1.78,
+  win: { w: 1.9, h: 1.18, bottom: 0.36 },
+  sashes: [],
+  chimneys: [0.15],
 });
 
 buildShop({
   x: -5.15,
   width: 3.4,
+  height: 2.42,
   brick: BRICKS.grey,
-  fascia: 0x5c534c,
-  interior: 0x3a3438,
-  door: 0x2e2824,
-  doorSide: -1,
-  glass: 0xd9c8a8,
-  sign: "LINEN",
-  win: { w: 2.15, h: 1.22, bottom: 0.38 },
-  sashes: [-0.62, 0.15, 0.85],
-  chimneys: [-0.6],
+  cornice: 0xe7e0d4,
+  glow: 0xffc98a,
+  doorColor: 0x3a342c,
+  door: { x: -1.22, w: 0.5, h: 1.08 },
+  front: "awning",
+  roof: "flat",
+  fasciaY: 1.58,
+  win: { w: 1.7, h: 1.02, bottom: 0.4 },
+  sashes: [-0.55, 0.15, 0.8],
+  chimneys: [-0.45],
 });
 
 buildShop({
   x: 5.15,
   width: 3.4,
+  height: 3.0,
   brick: BRICKS.orange,
-  fascia: 0x2a4f86,
-  interior: 0x6a3418,
-  door: 0x3a2418,
-  doorSide: 1,
-  glass: 0xf0c890,
-  sign: "BAKER",
-  win: { w: 2.15, h: 1.22, bottom: 0.38 },
-  sashes: [-0.7, 0, 0.7],
-  chimneys: [0.8],
+  cornice: 0xe7d3bc,
+  glow: 0xffb15a,
+  doorColor: 0x4a2818,
+  door: { x: 0.98, w: 0.56, h: 1.22 },
+  front: "arch",
+  roof: "pitch",
+  hang: { x: 1.05, y: 2.15 },
+  win: { w: 1.2, h: 1.15, bottom: 0.36 },
+  sashes: [-0.85, -0.2, 0.45],
+  chimneys: [-0.7, 0.85],
 });
+
+function addParty(x, h) {
+  addBox(scene, 0.028, h, 0.06, 0x120e0c, x, h / 2, 0.2);
+  addBox(scene, 0.055, h - 0.1, 0.055, 0x3e3a36, x + 0.08, (h - 0.1) / 2 + 0.02, 0.24);
+  addBox(scene, 0.1, 0.05, 0.08, 0x3e3a36, x + 0.12, 0.1, 0.28);
+}
+addParty(-3.45, 2.42);
+addParty(0, 2.6);
+addParty(3.45, 2.6);
 
 function shopGoods(x, colors, y, z) {
   colors.forEach((color, i) => {
-    addBox(scene, 0.16, 0.22 + (i % 3) * 0.06, 0.14, color, x + i * 0.2, y, z);
+    addBox(scene, 0.14, 0.18 + (i % 3) * 0.05, 0.12, color, x + i * 0.18, y, z);
   });
 }
+shopGoods(-5.55, [0xc4233a, 0x1f8a4c, 0x2a6adf], 0.62, -0.45);
+shopGoods(-2.55, [0x1f8a4c, 0xf2c14b, 0xc4233a], 0.7, -0.5);
+shopGoods(4.55, [0xf2d2a2, 0xe0b172, 0xc4864a], 0.62, -0.42);
+shopGoods(5.7, [0xfff6df, 0xe7c56a, 0xc47a3a], 0.7, -0.48);
 
-shopGoods(-2.55, [0x1f8a4c, 0xf2c14b, 0xc4233a], 0.78, -0.55);
-shopGoods(-0.85, [0x2a6adf, 0xf2c14b, 0x1f8a4c], 0.76, -0.5);
-shopGoods(0.85, [0x8e1534, 0x1f8a4c, 0xf2c14b, 0x24308a], 0.86, -0.55);
-shopGoods(2.7, [0xc4233a, 0xe0b172, 0x2a6adf], 0.78, -0.5);
-shopGoods(4.7, [0xf2d2a2, 0xe0b172, 0xc4864a], 0.72, -0.45);
-shopGoods(-5.5, [0xc4233a, 0x1f8a4c, 0x2a6adf], 0.78, -0.5);
+const signAnchors = [];
+function trackSign(className, text, x, y, z) {
+  const el = document.createElement("div");
+  el.className = `shop-sign ${className}`;
+  el.textContent = text;
+  signRoot.appendChild(el);
+  signAnchors.push({ el, world: new THREE.Vector3(x, y, z) });
+}
+trackSign("fell", "Linen", -5.15, 1.58, 0.24);
+trackSign("cinzel", "Toys", -2.9, 2.02, 0.56);
+trackSign("playfair", "Books", 1.75, 1.78, 0.24);
+trackSign("cinzel", "Baker", 6.2, 2.15, 0.56);
 
 const toyBoard = document.createElement("canvas");
 toyBoard.width = 320;
 toyBoard.height = 184;
-const toyTex = makeTex(toyBoard, true);
+const toyTex = makeTex(toyBoard);
 const toyMesh = new THREE.Mesh(
-  new THREE.PlaneGeometry(1.72, 1.02),
+  new THREE.PlaneGeometry(1.22, 0.9),
   new THREE.MeshBasicMaterial({ map: toyTex }),
 );
-toyMesh.position.set(-1.75, toyShop.winCy, -0.42);
+toyMesh.position.set(-1.75, toyShop.winCy, -0.36);
 scene.add(toyMesh);
 
 const verseBoard = document.createElement("canvas");
 verseBoard.width = 340;
 verseBoard.height = 196;
-const verseTex = makeTex(verseBoard, true);
+const verseTex = makeTex(verseBoard);
 const verseMesh = new THREE.Mesh(
-  new THREE.PlaneGeometry(1.78, 1.05),
+  new THREE.PlaneGeometry(1.55, 0.9),
   new THREE.MeshBasicMaterial({ map: verseTex }),
 );
-verseMesh.position.set(1.75, bookShop.winCy, -0.42);
+verseMesh.position.set(1.75, bookShop.winCy - 0.14, -0.36);
 scene.add(verseMesh);
 
 function addTree(x, z) {
-  addBox(scene, 0.28, 0.55, 0.28, 0x6b3e22, x, 0.28, z);
-  addBox(scene, 0.34, 0.22, 0.34, 0x5a4630, x, 0.62, z);
+  addBox(scene, 0.16, 0.22, 0.12, 0x5a4630, x, 0.7, z);
+  addBox(scene, 0.22, 0.7, 0.22, 0x6b3e22, x, 0.36, z);
+  addBox(scene, 0.28, 0.08, 0.28, 0x4a3424, x, 0.08, z);
   const blobs = [
-    [0, 1.05, 0.05, 0.85, 0x2f8f34],
-    [-0.4, 1.2, 0.2, 0.6, 0x3cb043],
-    [0.45, 1.15, -0.1, 0.58, 0x217a2c],
-    [0.05, 1.5, 0.15, 0.7, 0x46c04c],
-    [-0.25, 1.65, -0.2, 0.5, 0x1d6a28],
-    [0.2, 1.85, 0.05, 0.42, 0x68d25e],
+    [0, 1.05, 0.02, 0.78, 0x2f8f34],
+    [-0.38, 1.18, 0.16, 0.52, 0x3cb043],
+    [0.4, 1.12, -0.08, 0.48, 0x217a2c],
+    [0.05, 1.48, 0.1, 0.6, 0x46c04c],
+    [-0.22, 1.62, -0.14, 0.4, 0x1d6a28],
+    [0.18, 1.78, 0.04, 0.34, 0x68d25e],
+    [-0.12, 1.32, 0.22, 0.28, 0x2a7a30],
+    [0.28, 1.42, 0.18, 0.22, 0x8ee07a],
   ];
   for (const [dx, y, dz, s, color] of blobs) {
-    addBox(scene, s, s * 0.78, s * 0.7, color, x + dx, y, z + dz);
+    addBox(scene, s, s * 0.72, s * 0.62, color, x + dx, y, z + dz);
   }
+  addBox(scene, 0.1, 0.06, 0.1, SNOW_CAP, x + 0.2, 1.95, z);
+  addBox(scene, 0.08, 0.05, 0.08, SNOW_CAP, x - 0.28, 1.55, z + 0.1);
+  addBox(scene, 0.07, 0.04, 0.07, SNOW_CAP, x + 0.05, 1.22, z + 0.2);
 }
-addTree(-5.5, 1.05);
+addTree(-6.45, 1.2);
+
+function makeGlow(x, y, z, scale, color) {
+  const haloMat = new THREE.SpriteMaterial({
+    map: haloTex,
+    color,
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    opacity: 0.8,
+  });
+  const halo = new THREE.Sprite(haloMat);
+  halo.position.set(x, y, z);
+  halo.scale.set(scale, scale, 1);
+  scene.add(halo);
+  const poolMat = new THREE.MeshBasicMaterial({
+    map: poolTex,
+    color,
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    opacity: 0.4,
+    side: THREE.DoubleSide,
+  });
+  const pool = new THREE.Mesh(new THREE.PlaneGeometry(scale * 1.15, scale * 0.7), poolMat);
+  pool.rotation.x = -Math.PI / 2;
+  pool.position.set(x, 0.11, z + 0.15);
+  scene.add(pool);
+  return { halo, pool };
+}
 
 function addLamp(x, z) {
   addBox(scene, 0.1, 1.15, 0.1, 0x2a2118, x, 0.58, z);
-  addBox(scene, 0.28, 0.06, 0.28, 0x1a140e, x, 1.16, z);
-  const bulb = new THREE.Mesh(boxGeo(0.2, 0.26, 0.2), new THREE.MeshBasicMaterial({ color: 0xffc56a }));
+  addBox(scene, 0.08, 0.08, 0.08, 0x1a140e, x, 0.08, z);
+  addBox(scene, 0.28, 0.05, 0.28, 0x1a140e, x, 1.16, z);
+  const bulb = new THREE.Mesh(boxGeo(0.18, 0.24, 0.18), new THREE.MeshBasicMaterial({ color: 0xffc56a }));
   bulb.position.set(x, 1.34, z);
   scene.add(bulb);
-  addBox(scene, 0.26, 0.06, 0.26, 0x1a140e, x, 1.5, z);
-  const light = new THREE.PointLight(0xffb15a, 4.5, 6.5, 2);
+  addBox(scene, 0.26, 0.05, 0.26, 0x1a140e, x, 1.5, z);
+  const light = new THREE.PointLight(0xffb15a, 2.6, 8, 2);
   light.position.set(x, 1.34, z);
   scene.add(light);
-  return { light, mat: bulb.material, phase: x * 1.3 + z, base: 4.5 };
+  const glow = makeGlow(x, 1.34, z, 1.35, 0xffc56a);
+  return { light, mat: bulb.material, phase: x * 1.3 + z, base: 2.6, halo: glow.halo, pool: glow.pool };
 }
 
 const lamps = [addLamp(-3.5, 1.15), addLamp(0, 1.25), addLamp(3.5, 1.15)];
@@ -531,13 +804,13 @@ const lamps = [addLamp(-3.5, 1.15), addLamp(0, 1.25), addLamp(3.5, 1.15)];
 const bulbs = [];
 function addBulb(x, y, color) {
   const mat = new THREE.MeshBasicMaterial({ color });
-  const mesh = new THREE.Mesh(boxGeo(0.08, 0.08, 0.06), mat);
-  mesh.position.set(x, y, 0.08);
+  const mesh = new THREE.Mesh(boxGeo(0.07, 0.07, 0.05), mat);
+  mesh.position.set(x, y, 0.2);
   scene.add(mesh);
   bulbs.push({ mat, phase: x * 2 + y, base: color });
 }
-for (let i = 0; i < 7; i += 1) {
-  addBulb(-2.55 + i * 0.26, 1.46, i % 2 ? 0x1f8a4c : 0xf2c14b);
+for (let i = 0; i < 8; i += 1) {
+  addBulb(-2.7 + i * 0.22, 1.58, i % 2 ? 0x1f8a4c : 0xf2c14b);
 }
 
 function pivotBox(parent, w, h, d, color, x, y, z) {
@@ -550,50 +823,143 @@ function pivotBox(parent, w, h, d, color, x, y, z) {
   return group;
 }
 
+function addEyes(parent, y, z) {
+  addBox(parent, 0.028, 0.028, 0.02, 0x1a120e, -0.035, y, z);
+  addBox(parent, 0.028, 0.028, 0.02, 0x1a120e, 0.035, y, z);
+}
+
 function makeChild() {
   const g = new THREE.Group();
-  const legL = pivotBox(g, 0.08, 0.18, 0.08, 0x1c2744, -0.05, 0.2, 0);
-  const legR = pivotBox(g, 0.08, 0.18, 0.08, 0x1c2744, 0.05, 0.2, 0);
+  const legL = pivotBox(g, 0.07, 0.18, 0.07, 0x1c2744, -0.05, 0.2, 0);
+  const legR = pivotBox(g, 0.07, 0.18, 0.07, 0x1c2744, 0.05, 0.2, 0);
+  addBox(g, 0.08, 0.05, 0.1, 0x141414, -0.05, 0.04, 0.02);
+  addBox(g, 0.08, 0.05, 0.1, 0x141414, 0.05, 0.04, 0.02);
   addBox(g, 0.24, 0.22, 0.14, 0xd3203c, 0, 0.38, 0);
-  addBox(g, 0.14, 0.14, 0.14, 0xf0b48a, 0, 0.54, 0);
-  addBox(g, 0.16, 0.08, 0.16, 0x14243f, 0, 0.64, 0);
+  addBox(g, 0.04, 0.04, 0.02, 0xf2c14b, 0, 0.4, 0.08);
+  addBox(g, 0.04, 0.04, 0.02, 0xf2c14b, 0, 0.32, 0.08);
+  addBox(g, 0.16, 0.06, 0.08, 0x1f8a4c, 0, 0.5, 0.06);
+  addBox(g, 0.14, 0.12, 0.12, 0xf0b48a, 0, 0.56, 0.02);
+  addEyes(g, 0.57, 0.09);
+  addBox(g, 0.16, 0.06, 0.16, 0x8e1534, 0, 0.66, 0);
+  addBox(g, 0.2, 0.04, 0.18, 0xf2c14b, 0, 0.7, 0);
+  addBox(g, 0.06, 0.06, 0.06, 0xf0b48a, -0.14, 0.36, 0.04);
+  addBox(g, 0.05, 0.04, 0.04, 0x6b2430, -0.14, 0.34, 0.07);
   addBox(g, 0.1, 0.1, 0.1, 0x1f8a4c, 0.16, 0.32, 0.04);
-  g.position.set(-0.35, 0, 1.35);
+  g.position.set(-0.35, 0, 1.55);
   scene.add(g);
-  return { group: g, legL, legR, baseX: -0.35, baseZ: 1.35, kind: "child" };
+  return { group: g, legL, legR, baseX: -0.35, baseZ: 1.55, kind: "child" };
 }
 
 function makeLamplighter() {
   const g = new THREE.Group();
-  const legL = pivotBox(g, 0.08, 0.2, 0.08, 0x24180f, -0.05, 0.22, 0);
-  const legR = pivotBox(g, 0.08, 0.2, 0.08, 0x24180f, 0.05, 0.22, 0);
-  addBox(g, 0.26, 0.32, 0.14, 0x1c2a4a, 0, 0.46, 0);
-  addBox(g, 0.14, 0.14, 0.14, 0xe8b08a, 0, 0.68, 0);
-  addBox(g, 0.16, 0.16, 0.16, 0x141414, 0, 0.82, 0);
-  const arm = pivotBox(g, 0.06, 0.2, 0.06, 0x1c2a4a, 0.16, 0.52, 0);
-  g.position.set(0.4, 0, 1.4);
+  const legL = pivotBox(g, 0.08, 0.22, 0.08, 0x24180f, -0.05, 0.24, 0);
+  const legR = pivotBox(g, 0.08, 0.22, 0.08, 0x24180f, 0.05, 0.24, 0);
+  addBox(g, 0.09, 0.05, 0.11, 0x141414, -0.05, 0.04, 0.02);
+  addBox(g, 0.09, 0.05, 0.11, 0x141414, 0.05, 0.04, 0.02);
+  addBox(g, 0.26, 0.32, 0.14, 0x1c2a4a, 0, 0.48, 0);
+  addBox(g, 0.04, 0.04, 0.02, 0xd7c4a0, 0, 0.52, 0.08);
+  addBox(g, 0.04, 0.04, 0.02, 0xd7c4a0, 0, 0.44, 0.08);
+  addBox(g, 0.18, 0.07, 0.08, 0x8e2a3a, 0, 0.64, 0.05);
+  addBox(g, 0.05, 0.12, 0.05, 0xc4a46a, 0.05, 0.56, 0.07);
+  addBox(g, 0.14, 0.12, 0.12, 0xe8b08a, 0, 0.7, 0.02);
+  addEyes(g, 0.72, 0.09);
+  addBox(g, 0.18, 0.1, 0.16, 0x141414, 0, 0.84, 0);
+  addBox(g, 0.22, 0.04, 0.2, 0x2a2118, 0, 0.9, 0.02);
+  const arm = pivotBox(g, 0.06, 0.2, 0.06, 0x1c2a4a, 0.16, 0.56, 0);
+  addBox(g, 0.06, 0.05, 0.05, 0xc4a46a, 0.16, 0.36, 0.02);
+  g.position.set(0.45, 0, 1.6);
   scene.add(g);
-  return { group: g, legL, legR, arm, baseX: 0.4, baseZ: 1.4, kind: "lamp" };
+  return { group: g, legL, legR, arm, baseX: 0.45, baseZ: 1.6, kind: "lamp" };
 }
 
 const figures = [makeChild(), makeLamplighter()];
 
-addBox(scene, 0.55, 0.16, 0.32, 0x6b3e22, 0.05, 0.2, 1.85);
-addBox(scene, 0.12, 0.12, 0.12, 0xc4233a, -0.1, 0.32, 1.85);
-addBox(scene, 0.12, 0.14, 0.12, 0x1f8a4c, 0.08, 0.34, 1.85);
-addBox(scene, 0.12, 0.1, 0.12, 0xf2c14b, 0.22, 0.3, 1.85);
-addBox(scene, 0.28, 0.48, 0.28, 0xc4233a, 2.55, 0.28, 1.55);
-addBox(scene, 0.32, 0.06, 0.32, 0x1a120e, 2.55, 0.54, 1.55);
+function makeVendor(x, z) {
+  const g = new THREE.Group();
+  addBox(g, 0.08, 0.22, 0.08, 0x3a2a1c, -0.05, 0.14, 0);
+  addBox(g, 0.08, 0.22, 0.08, 0x3a2a1c, 0.05, 0.14, 0);
+  addBox(g, 0.1, 0.05, 0.12, 0x1a140e, -0.05, 0.04, 0.02);
+  addBox(g, 0.1, 0.05, 0.12, 0x1a140e, 0.05, 0.04, 0.02);
+  addBox(g, 0.28, 0.32, 0.16, 0x6a3a28, 0, 0.46, 0);
+  addBox(g, 0.3, 0.16, 0.08, 0x8a5a3a, 0, 0.34, 0.06);
+  addBox(g, 0.2, 0.08, 0.1, 0x8e2a3a, 0, 0.64, 0.05);
+  addBox(g, 0.07, 0.14, 0.06, 0xc4a46a, -0.02, 0.54, 0.08);
+  addBox(g, 0.14, 0.12, 0.12, 0xe0a888, 0, 0.72, 0.02);
+  addEyes(g, 0.74, 0.09);
+  addBox(g, 0.16, 0.07, 0.14, 0x3a2a1c, 0, 0.84, 0);
+  addBox(g, 0.24, 0.035, 0.18, 0x2a2118, 0, 0.8, 0.03);
+  addBox(g, 0.06, 0.16, 0.06, 0x6a3a28, -0.16, 0.48, 0.04);
+  addBox(g, 0.07, 0.05, 0.05, 0xe0a888, -0.16, 0.38, 0.06);
+  addBox(g, 0.06, 0.03, 0.04, 0x5a4038, -0.16, 0.36, 0.08);
+  addBox(g, 0.06, 0.14, 0.06, 0x6a3a28, 0.16, 0.5, 0);
+  addBox(g, 0.07, 0.05, 0.05, 0xe0a888, 0.16, 0.4, 0.02);
+  g.position.set(x, 0, z);
+  scene.add(g);
+}
 
-const SNOW_COUNT = 520;
+function makeCustomer(x, z) {
+  const g = new THREE.Group();
+  addBox(g, 0.08, 0.2, 0.08, 0x2a3148, -0.04, 0.12, 0);
+  addBox(g, 0.08, 0.2, 0.08, 0x2a3148, 0.04, 0.12, 0);
+  addBox(g, 0.22, 0.26, 0.14, 0x1f4a38, 0, 0.4, 0);
+  addBox(g, 0.12, 0.1, 0.12, 0xf0c2a0, 0, 0.6, 0.02);
+  addEyes(g, 0.62, 0.09);
+  addBox(g, 0.14, 0.08, 0.14, 0x6a3038, 0, 0.7, 0);
+  addBox(g, 0.08, 0.14, 0.06, 0xf7f1e4, 0.12, 0.32, 0.06);
+  addBox(g, 0.06, 0.08, 0.06, 0xe7c56a, 0.12, 0.24, 0.08);
+  g.position.set(x, 0, z);
+  scene.add(g);
+}
+
+const cartX = 4.25;
+const cartZ = 2.2;
+addBox(scene, 0.72, 0.22, 0.4, 0x6b3e22, cartX, 0.4, cartZ);
+addBox(scene, 0.76, 0.06, 0.46, 0x4a3018, cartX, 0.52, cartZ);
+addBox(scene, 0.08, 0.22, 0.22, 0x2a2118, cartX - 0.34, 0.16, cartZ + 0.12);
+addBox(scene, 0.08, 0.22, 0.22, 0x2a2118, cartX + 0.34, 0.16, cartZ + 0.12);
+addBox(scene, 0.08, 0.22, 0.22, 0x2a2118, cartX - 0.34, 0.16, cartZ - 0.1);
+addBox(scene, 0.08, 0.22, 0.22, 0x2a2118, cartX + 0.34, 0.16, cartZ - 0.1);
+addBox(scene, 0.42, 0.08, 0.28, 0x3a2418, cartX, 0.62, cartZ);
+const coalMat = new THREE.MeshBasicMaterial({ color: 0xff6a1a });
+const coal = new THREE.Mesh(boxGeo(0.32, 0.05, 0.2), coalMat);
+coal.position.set(cartX, 0.68, cartZ);
+scene.add(coal);
+addBox(scene, 0.07, 0.05, 0.07, 0x6a3e22, cartX - 0.08, 0.74, cartZ + 0.02);
+addBox(scene, 0.06, 0.045, 0.06, 0x8a5430, cartX + 0.07, 0.73, cartZ - 0.03);
+addBox(scene, 0.05, 0.04, 0.05, 0x5a3218, cartX + 0.01, 0.73, cartZ + 0.06);
+addBox(scene, 0.62, 0.18, 0.04, 0x2a2118, cartX, 0.86, cartZ + 0.2);
+const coalGlow = makeGlow(cartX, 0.72, cartZ, 0.85, 0xff7a2a);
+makeVendor(3.72, 2.28);
+makeCustomer(4.85, 2.42);
+trackSign("chestnut", "Hot Chestnuts", cartX, 0.86, cartZ + 0.24);
+
+const wisps = [];
+for (let i = 0; i < 4; i += 1) {
+  const mat = new THREE.SpriteMaterial({
+    map: wispTex,
+    transparent: true,
+    depthWrite: false,
+    opacity: 0.45,
+    color: 0xf4f0ea,
+  });
+  const sprite = new THREE.Sprite(mat);
+  sprite.scale.set(0.16, 0.16, 0.16);
+  scene.add(sprite);
+  wisps.push({ sprite, age: i * 0.22 });
+}
+
+addBox(scene, 0.22, 0.42, 0.22, 0x9a2030, -4.55, 0.24, 1.7);
+addBox(scene, 0.26, 0.05, 0.26, 0x1a120e, -4.55, 0.48, 1.7);
+
+const SNOW_COUNT = 420;
 const snowGeo = new THREE.BufferGeometry();
 const snowPos = new Float32Array(SNOW_COUNT * 3);
 const snowSpeed = new Float32Array(SNOW_COUNT);
 for (let i = 0; i < SNOW_COUNT; i += 1) {
-  snowPos[i * 3] = (Math.random() - 0.5) * 18;
-  snowPos[i * 3 + 1] = Math.random() * 6;
+  snowPos[i * 3] = (Math.random() - 0.5) * 20;
+  snowPos[i * 3 + 1] = Math.random() * 6.5;
   snowPos[i * 3 + 2] = -1 + Math.random() * 12;
-  snowSpeed[i] = 0.35 + Math.random() * 0.9;
+  snowSpeed[i] = 0.22 + Math.random() * 0.45;
 }
 snowGeo.setAttribute("position", new THREE.BufferAttribute(snowPos, 3));
 const flakeCanvas = document.createElement("canvas");
@@ -607,10 +973,10 @@ flakeCanvas.height = 4;
 }
 const snowMat = new THREE.PointsMaterial({
   color: DEFAULT_TINT.snow,
-  size: 0.16,
-  map: makeTex(flakeCanvas, true),
+  size: 0.12,
+  map: makeTex(flakeCanvas),
   transparent: true,
-  alphaTest: 0.5,
+  alphaTest: 0.4,
   depthWrite: false,
   opacity: DEFAULT_TINT.flake,
 });
@@ -642,29 +1008,54 @@ function applyTint(tint) {
   scene.fog = tint.fog ? new THREE.FogExp2(tint.fog, tint.fogDensity) : null;
 }
 
+function placeSigns() {
+  camera.updateMatrixWorld();
+  const width = window.innerWidth || 1;
+  const height = window.innerHeight || 1;
+  for (const sign of signAnchors) {
+    const v = sign.world.clone().project(camera);
+    if (v.z < -1 || v.z > 1) {
+      sign.el.style.visibility = "hidden";
+      continue;
+    }
+    sign.el.style.visibility = "visible";
+    sign.el.style.left = `${(v.x * 0.5 + 0.5) * width}px`;
+    sign.el.style.top = `${(-v.y * 0.5 + 0.5) * height}px`;
+    const dist = camera.position.distanceTo(sign.world);
+    const scale = THREE.MathUtils.clamp(12.2 / dist, 0.55, 1.7);
+    sign.el.style.transform = `translate(-50%, -50%) scale(${scale})`;
+  }
+}
+
 function frameCamera() {
   const width = window.innerWidth || 1;
   const height = window.innerHeight || 1;
   const aspect = width / height;
   const portrait = aspect < 0.95;
   camera.aspect = aspect;
-  // Front view with a yaw that shows the window reveals and the end of the row.
-  // The look point sits above the eaves so spare height becomes sky, and the
-  // pavement is only the strip under the shopfronts.
   if (portrait) {
     camera.fov = 58;
     camera.position.set(0.42, 1.12, 11.4);
     camera.lookAt(0.02, 4.05, -0.2);
   } else {
+    // Same yaw and pitch as dfc78b7, pulled back and recentered so the row fits.
     camera.fov = 38;
-    camera.position.set(1.35, 1.42, 8.7);
-    camera.lookAt(-1.25, 1.9, -0.28);
+    const look = new THREE.Vector3(-1.25 + 2.2, 1.9, -0.28);
+    const offset = new THREE.Vector3(2.6, -0.48, 8.98).multiplyScalar(1.38);
+    camera.position.copy(look).add(offset);
+    camera.lookAt(look);
   }
   camera.updateProjectionMatrix();
+  const dpr = Math.max(1, Math.round(window.devicePixelRatio || 1));
   renderer.setPixelRatio(1);
-  renderer.setSize(Math.max(80, Math.round(width / PIXEL)), Math.max(80, Math.round(height / PIXEL)), false);
+  renderer.setSize(
+    Math.max(80, Math.round((width * dpr) / PIXEL)),
+    Math.max(80, Math.round((height * dpr) / PIXEL)),
+    false,
+  );
   canvas.style.width = `${width}px`;
   canvas.style.height = `${height}px`;
+  placeSigns();
 }
 
 let frozenNow = null;
@@ -718,10 +1109,10 @@ function stepSnow(dt) {
   for (let i = 0; i < SNOW_COUNT; i += 1) {
     const i3 = i * 3;
     snowPos[i3 + 1] -= snowSpeed[i] * fallScale * dt;
-    snowPos[i3] += Math.sin(snowPos[i3 + 1] * 0.8 + i) * 0.12 * dt;
+    snowPos[i3] += Math.sin(snowPos[i3 + 1] * 0.8 + i) * 0.08 * dt;
     if (snowPos[i3 + 1] < 0) {
-      snowPos[i3 + 1] = 5.2 + Math.random();
-      snowPos[i3] = (Math.random() - 0.5) * 18;
+      snowPos[i3 + 1] = 5.4 + Math.random();
+      snowPos[i3] = (Math.random() - 0.5) * 20;
       snowPos[i3 + 2] = -1 + Math.random() * 12;
     }
   }
@@ -731,13 +1122,29 @@ function stepSnow(dt) {
 function stepLamps(time, calm) {
   for (const lamp of lamps) {
     const warmth = calm ? 0.72 : 0.5 + 0.5 * Math.sin(time * 0.45 + lamp.phase);
-    const flicker = calm ? 1 : 0.9 + Math.sin(time * 1.6 + lamp.phase) * 0.06;
+    const flicker = calm ? 1 : 0.88 + Math.sin(time * 1.6 + lamp.phase) * 0.07 + Math.sin(time * 8.2 + lamp.phase) * 0.04;
     const r = 1;
-    const g = 0.58 + warmth * 0.32;
-    const b = 0.16 + (1 - warmth) * 0.28;
+    const g = 0.55 + warmth * 0.28;
+    const b = 0.14 + (1 - warmth) * 0.2;
     lamp.light.color.setRGB(r, g, b);
-    lamp.mat.color.setRGB(r, Math.min(1, g + 0.05), b * 0.85);
+    lamp.mat.color.setRGB(r, Math.min(1, g + 0.08), b * 0.7);
     lamp.light.intensity = lamp.base * flicker * lampScale;
+    lamp.halo.material.opacity = 0.55 * flicker;
+    lamp.pool.material.opacity = 0.42 * flicker;
+  }
+  const coalFlicker = calm ? 1 : 0.82 + Math.sin(time * 6.4) * 0.12 + Math.sin(time * 2.2) * 0.06;
+  coalMat.color.setRGB(1, 0.32 + 0.18 * coalFlicker, 0.06);
+  coalGlow.halo.material.opacity = 0.7 * coalFlicker;
+  coalGlow.pool.material.opacity = 0.5 * coalFlicker;
+}
+
+function stepWisps(dt, calm) {
+  for (const wisp of wisps) {
+    if (!calm) wisp.age += dt * 0.35;
+    const t = wisp.age % 1;
+    wisp.sprite.position.set(cartX + Math.sin(t * 8) * 0.05, 0.78 + t * 0.55, cartZ);
+    wisp.sprite.material.opacity = (1 - t) * 0.55;
+    wisp.sprite.scale.setScalar(0.12 + t * 0.12);
   }
 }
 
@@ -769,8 +1176,8 @@ function stepFigures(time, calm) {
 
 function stepBulbs(time, off, calm) {
   for (const bulb of bulbs) {
-    const gain = !off ? 0.4 : (calm ? 0.95 : 0.55 + 0.45 * Math.sin(time * 3 + bulb.phase));
-    bulb.mat.color.setHex(bulb.base).multiplyScalar(Math.min(1, Math.max(0.2, gain)));
+    const gain = !off ? 0.55 : (calm ? 1 : 0.55 + 0.45 * Math.sin(time * 3 + bulb.phase));
+    bulb.mat.color.setHex(bulb.base).multiplyScalar(Math.min(1, Math.max(0.25, gain)));
   }
 }
 
@@ -781,9 +1188,11 @@ function animate(now) {
   animate.last = now;
   if (!reduceMotion) stepSnow(dt);
   stepLamps(time, reduceMotion);
+  stepWisps(dt, reduceMotion);
   stepFigures(time, reduceMotion);
   stepBulbs(time, latest ? latest.cd.off : false, reduceMotion);
   refreshBoards(false);
+  placeSigns();
   renderer.render(scene, camera);
 }
 animate.last = 0;
