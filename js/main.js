@@ -273,23 +273,35 @@ function paintSky(board, top, horizon) {
     ctx.fillRect(0, y, w, next - y + 1);
   }
   const shades = ["#f7f1e8", "#d4c6dc", "#675f80"];
-  const step = 3;
+  const step = 2;
+  const lobes = [
+    [0, -0.06, 1],
+    [-0.42, 0.16, 0.58],
+    [0.44, 0.14, 0.55],
+    [0, 0.28, 0.46],
+  ];
   for (const [fx, fy, fr] of CLOUD_PUFFS) {
     const cx = fx * w;
-    const cy = fy * h;
+    const cy = (w >= h ? fy : 0.28 + fy * 0.55) * h;
     const r = fr * w;
-    for (let y = -r; y <= r; y += step) {
-      for (let x = -r; x <= r; x += step) {
-        const nx = x / r;
-        const ny = y / r;
-        const wobble = Math.sin(nx * 4.2 + fx * 19) * 0.14 + Math.cos(ny * 3.4 + fy * 13) * 0.1;
-        if (Math.hypot(nx * 1.05, ny) > 0.9 + wobble) continue;
-        const band = ny + Math.sin(nx * 5.5 + fy * 8) * 0.22;
-        let shade = shades[2];
-        if (band < -0.22) shade = shades[0];
-        else if (band < 0.12) shade = shades[1];
-        ctx.fillStyle = shade;
-        ctx.fillRect(cx + x, cy + y, step, step);
+    for (const [ox, oy, scale] of lobes) {
+      const rr = r * scale;
+      const lx = cx + ox * r;
+      const ly = cy + oy * r;
+      for (let y = -rr; y <= rr; y += step) {
+        for (let x = -rr; x <= rr; x += step) {
+          const nx = x / rr;
+          let ny = y / rr;
+          if (ny > 0) ny *= 1.45;
+          const wobble = Math.sin(nx * 3.1 + fx * 8 + ox) * 0.045;
+          if (nx * nx + ny * ny > (0.92 + wobble) ** 2) continue;
+          const band = y / rr + Math.sin(nx * 3.4 + fy) * 0.1;
+          let shade = shades[2];
+          if (band < -0.18) shade = shades[0];
+          else if (band < 0.2) shade = shades[1];
+          ctx.fillStyle = shade;
+          ctx.fillRect(lx + x, ly + y, step, step);
+        }
       }
     }
   }
@@ -325,14 +337,27 @@ function ditherDisc(size, inner, rgb) {
 
 const haloTex = ditherDisc(48, 0.18, [255, 196, 110]);
 const poolTex = ditherDisc(48, 0.08, [255, 170, 80]);
-const wispTex = ditherDisc(16, 0.2, [230, 226, 220]);
+const wispTex = ditherDisc(16, 0.35, [255, 255, 255]);
 
 const skyCanvas = document.createElement("canvas");
-skyCanvas.width = 1280;
-skyCanvas.height = 720;
-paintSky(skyCanvas, DEFAULT_TINT.skyTop, DEFAULT_TINT.skyHorizon);
+skyCanvas.width = 2;
+skyCanvas.height = 2;
+let skyTopColor = DEFAULT_TINT.skyTop;
+let skyHorizonColor = DEFAULT_TINT.skyHorizon;
+paintSky(skyCanvas, skyTopColor, skyHorizonColor);
 const skyTex = makeTex(skyCanvas);
 scene.background = skyTex;
+const skyCount = document.getElementById("sky-count");
+
+function syncSky(widthPx, heightPx) {
+  const w = Math.max(2, widthPx);
+  const h = Math.max(2, heightPx);
+  if (skyCanvas.width === w && skyCanvas.height === h) return;
+  skyCanvas.width = w;
+  skyCanvas.height = h;
+  paintSky(skyCanvas, skyTopColor, skyHorizonColor);
+  skyTex.needsUpdate = true;
+}
 
 const ambient = new THREE.AmbientLight(DEFAULT_TINT.ambient, 0.48);
 const hemi = new THREE.HemisphereLight(DEFAULT_TINT.hemiSky, DEFAULT_TINT.hemiGround, 0.38);
@@ -364,7 +389,7 @@ const streetMat = new THREE.MeshLambertMaterial({ map: paintCobbles(), color: 0x
 const ground = new THREE.Mesh(new THREE.BoxGeometry(32, 0.4, 9.2), streetMat);
 ground.position.set(0, -0.2, 3.6);
 scene.add(ground);
-addBox(scene, 26, 0.08, 8.1, 0xe7eef6, -0.3, 0.05, 3.85);
+addBox(scene, 48, 0.52, 40, 0xe7eef6, 0, -0.17, 10);
 addBox(scene, 20, 0.02, 0.09, 0xc5ced8, -0.9, 0.095, 6.7);
 addBox(scene, 20, 0.02, 0.09, 0xc5ced8, 1.15, 0.095, 7.05);
 addBox(scene, 26, 0.05, 0.08, 0xb7b0a6, -0.3, 0.08, 7.85);
@@ -394,13 +419,21 @@ function fillBand(g, mat, x0, x1, y0, y1, holes) {
 }
 
 function addSash(g, x, y, w, h) {
-  addBox(g, w, h, 0.08, 0x24180f, x, y, 0.03);
-  const pane = new THREE.Mesh(boxGeo(w - 0.08, h - 0.08, 0.025), basic(GLASS));
-  pane.position.set(x, y, 0.11);
+  const zFrame = 0.22;
+  addBox(g, w, h, 0.05, 0x24180f, x, y, zFrame);
+  const paneW = Math.max(0.04, w - 0.08);
+  const paneH = Math.max(0.04, h - 0.08);
+  const pane = new THREE.Mesh(boxGeo(paneW, paneH, 0.02), basic(GLASS));
+  pane.position.set(x, y, zFrame + 0.05);
   g.add(pane);
-  addBox(g, 0.035, h - 0.1, 0.03, 0x3a2a1c, x, y, 0.15);
-  addBox(g, w - 0.1, 0.035, 0.03, 0x3a2a1c, x, y, 0.15);
-  addBox(g, w + 0.04, 0.04, 0.05, SNOW_CAP, x, y - h / 2 - 0.02, 0.1);
+  if (w > 0.2) {
+    const curtainW = w * 0.22;
+    addBox(g, curtainW, paneH * 0.92, 0.018, 0x9a3040, x - w * 0.28, y, zFrame + 0.075);
+    addBox(g, curtainW, paneH * 0.92, 0.018, 0xf3e6d0, x + w * 0.28, y, zFrame + 0.075);
+    addBox(g, 0.028, paneH, 0.016, 0x3a2a1c, x, y, zFrame + 0.09);
+    addBox(g, paneW * 0.72, 0.026, 0.016, 0x3a2a1c, x, y, zFrame + 0.09);
+  }
+  addBox(g, w + 0.04, 0.035, 0.04, SNOW_CAP, x, y - h / 2 - 0.03, zFrame + 0.02);
 }
 
 function addWreath(g, x, y) {
@@ -684,7 +717,7 @@ buildShop({
   height: 2.42,
   brick: BRICKS.grey,
   cornice: 0xe7e0d4,
-  glow: 0x6a5040,
+  glow: 0xffc98a,
   doorColor: 0x3a342c,
   door: { x: -1.22, w: 0.5, h: 1.08 },
   front: "awning",
@@ -764,35 +797,29 @@ verseMesh.position.set(1.75, bookShop.winCy - 0.14, -0.36);
 scene.add(verseMesh);
 
 function addTree(x, z) {
-  addBox(scene, 0.1, 0.16, 0.1, 0x4a3424, x, 0.08, z);
-  addBox(scene, 0.09, 0.34, 0.09, 0x6b3e22, x, 0.28, z);
-  addBox(scene, 0.07, 0.22, 0.07, 0x5a341c, x + 0.02, 0.52, z);
-  const greens = [0x1d6a28, 0x217a2c, 0x2f8f34, 0x3cb043, 0x46c04c, 0x2a7a30];
-  const layers = [
-    [0.62, 0.42, 8],
-    [0.84, 0.5, 10],
-    [1.06, 0.44, 9],
-    [1.26, 0.36, 8],
-    [1.46, 0.26, 7],
-    [1.64, 0.16, 5],
-    [1.8, 0.08, 3],
-  ];
-  layers.forEach(([y, radius, count], layer) => {
-    for (let ring = 0; ring < 3; ring += 1) {
-      for (let i = 0; i < count; i += 1) {
-        const angle = (i / count) * Math.PI * 2 + layer * 0.45 + ring * 0.3;
-        const reach = radius * (0.28 + ring * 0.32);
-        const size = 0.08 + (i % 2) * 0.02;
+  addBox(scene, 0.14, 0.08, 0.14, 0x4a3424, x, 0.06, z);
+  addBox(scene, 0.11, 0.7, 0.11, 0x6b3e22, x, 0.4, z);
+  const greens = [0x1d6a28, 0x217a2c, 0x2f8f34, 0x3cb043, 0x46c04c];
+  for (let layer = 0; layer < 8; layer += 1) {
+    const t = layer / 7;
+    const y = 0.58 + layer * 0.155;
+    const radius = 0.5 * (1 - t * 0.78);
+    const count = Math.max(5, Math.round(radius * 26));
+    for (let i = 0; i < count; i += 1) {
+      const angle = (i / count) * Math.PI * 2 + layer * 0.55;
+      const size = 0.16;
+      for (let ring = 0; ring < 2; ring += 1) {
+        const reach = radius * (ring === 0 ? 0.48 : 1);
         const lx = x + Math.cos(angle) * reach;
-        const lz = z + Math.sin(angle) * reach * 0.7;
-        const ly = y + (ring - 1) * 0.05 + (i % 3) * 0.015;
-        addBox(scene, size, size * 0.9, size, greens[(i + layer + ring) % greens.length], lx, ly, lz);
-        if ((i + ring) % 2 === 0) {
-          addBox(scene, size * 0.75, 0.03, size * 0.75, SNOW_CAP, lx, ly + size * 0.48, lz);
-        }
+        const lz = z + Math.sin(angle) * reach * 0.62;
+        addBox(scene, size, 0.2, size * 0.9, greens[(i + layer + ring) % greens.length], lx, y, lz);
       }
+      const tip = radius * 1.02;
+      const tx = x + Math.cos(angle) * tip;
+      const tz = z + Math.sin(angle) * tip * 0.62;
+      addBox(scene, 0.1, 0.04, 0.09, SNOW_CAP, tx, y + 0.11, tz);
     }
-  });
+  }
 }
 addTree(-5.9, 1.05);
 
@@ -803,26 +830,32 @@ function makeGlow(x, y, z, scale, color) {
     transparent: true,
     depthWrite: false,
     blending: THREE.AdditiveBlending,
-    opacity: 0.8,
+    opacity: 0.95,
   });
   const halo = new THREE.Sprite(haloMat);
   halo.position.set(x, y, z);
   halo.scale.set(scale, scale, 1);
   scene.add(halo);
+  const bloomMat = haloMat.clone();
+  bloomMat.opacity = 0.5;
+  const bloom = new THREE.Sprite(bloomMat);
+  bloom.position.set(x, y, z);
+  bloom.scale.set(scale * 1.85, scale * 1.85, 1);
+  scene.add(bloom);
   const poolMat = new THREE.MeshBasicMaterial({
     map: poolTex,
     color,
     transparent: true,
     depthWrite: false,
     blending: THREE.AdditiveBlending,
-    opacity: 0.4,
+    opacity: 0.62,
     side: THREE.DoubleSide,
   });
-  const pool = new THREE.Mesh(new THREE.PlaneGeometry(scale * 1.15, scale * 0.7), poolMat);
+  const pool = new THREE.Mesh(new THREE.PlaneGeometry(scale * 1.45, scale * 0.9), poolMat);
   pool.rotation.x = -Math.PI / 2;
-  pool.position.set(x, 0.11, z + 0.15);
+  pool.position.set(x, 0.12, z + 0.15);
   scene.add(pool);
-  return { halo, pool };
+  return { halo, bloom, pool };
 }
 
 function addLamp(x, z) {
@@ -833,11 +866,19 @@ function addLamp(x, z) {
   bulb.position.set(x, 1.34, z);
   scene.add(bulb);
   addBox(scene, 0.26, 0.05, 0.26, 0x1a140e, x, 1.5, z);
-  const light = new THREE.PointLight(0xffb15a, 2.6, 8, 2);
+  const light = new THREE.PointLight(0xffb15a, 3.4, 11, 1.6);
   light.position.set(x, 1.34, z);
   scene.add(light);
-  const glow = makeGlow(x, 1.34, z, 1.35, 0xffc56a);
-  return { light, mat: bulb.material, phase: x * 1.3 + z, base: 2.6, halo: glow.halo, pool: glow.pool };
+  const glow = makeGlow(x, 1.34, z, 2.35, 0xffd08a);
+  return {
+    light,
+    mat: bulb.material,
+    phase: x * 1.3 + z,
+    base: 3.4,
+    halo: glow.halo,
+    bloom: glow.bloom,
+    pool: glow.pool,
+  };
 }
 
 const lamps = [addLamp(-3.5, 1.15), addLamp(0, 1.25), addLamp(3.5, 1.15)];
@@ -923,18 +964,19 @@ function makeVendor(x, z) {
   addBox(g, 0.08, 0.22, 0.08, 0x3a2a1c, 0.05, 0.14, 0);
   addBox(g, 0.1, 0.05, 0.12, 0x1a140e, -0.05, 0.04, 0.02);
   addBox(g, 0.1, 0.05, 0.12, 0x1a140e, 0.05, 0.04, 0.02);
-  addBox(g, 0.28, 0.32, 0.16, 0x6a3a28, 0, 0.46, 0);
-  addBox(g, 0.3, 0.16, 0.08, 0x8a5a3a, 0, 0.34, 0.06);
+  addBox(g, 0.28, 0.32, 0.16, 0x1f2f55, 0, 0.46, 0);
+  addBox(g, 0.22, 0.24, 0.06, 0xefe2c8, 0, 0.4, 0.08);
+  addBox(g, 0.035, 0.28, 0.1, 0xffc25a, 0.15, 0.46, 0.04);
   addBox(g, 0.2, 0.08, 0.1, 0x8e2a3a, 0, 0.64, 0.05);
   addBox(g, 0.07, 0.14, 0.06, 0xc4a46a, -0.02, 0.54, 0.08);
   addBox(g, 0.14, 0.12, 0.12, 0xe0a888, 0, 0.72, 0.02);
   addEyes(g, 0.74, 0.09);
   addBox(g, 0.16, 0.07, 0.14, 0x3a2a1c, 0, 0.84, 0);
   addBox(g, 0.24, 0.035, 0.18, 0x2a2118, 0, 0.8, 0.03);
-  addBox(g, 0.06, 0.16, 0.06, 0x6a3a28, -0.16, 0.48, 0.04);
+  addBox(g, 0.06, 0.16, 0.06, 0x1f2f55, -0.16, 0.48, 0.04);
   addBox(g, 0.07, 0.05, 0.05, 0xe0a888, -0.16, 0.38, 0.06);
   addBox(g, 0.06, 0.03, 0.04, 0x5a4038, -0.16, 0.36, 0.08);
-  addBox(g, 0.06, 0.14, 0.06, 0x6a3a28, 0.16, 0.5, 0);
+  addBox(g, 0.06, 0.14, 0.06, 0x1f2f55, 0.16, 0.5, 0);
   addBox(g, 0.07, 0.05, 0.05, 0xe0a888, 0.16, 0.4, 0.02);
   g.position.set(x, 0, z);
   scene.add(g);
@@ -989,28 +1031,84 @@ function makeCartChild(x, z) {
 }
 
 const cartX = 4.25;
-const cartZ = 2.2;
-addBox(scene, 0.72, 0.22, 0.4, 0x6b3e22, cartX, 0.4, cartZ);
-addBox(scene, 0.76, 0.06, 0.46, 0x4a3018, cartX, 0.52, cartZ);
-addBox(scene, 0.08, 0.22, 0.22, 0x2a2118, cartX - 0.34, 0.16, cartZ + 0.12);
-addBox(scene, 0.08, 0.22, 0.22, 0x2a2118, cartX + 0.34, 0.16, cartZ + 0.12);
-addBox(scene, 0.08, 0.22, 0.22, 0x2a2118, cartX - 0.34, 0.16, cartZ - 0.1);
-addBox(scene, 0.08, 0.22, 0.22, 0x2a2118, cartX + 0.34, 0.16, cartZ - 0.1);
-addBox(scene, 0.42, 0.08, 0.28, 0x3a2418, cartX, 0.62, cartZ);
-const coalMat = new THREE.MeshBasicMaterial({ color: 0xff6a1a });
-const coal = new THREE.Mesh(boxGeo(0.32, 0.05, 0.2), coalMat);
-coal.position.set(cartX, 0.68, cartZ);
+const cartZ = 3.45;
+const CART_GREEN = 0x1f7a4d;
+const CART_GOLD = 0xf2c14b;
+const CART_INK = 0x1a120e;
+addBox(scene, 0.9, 0.32, 0.34, CART_INK, cartX, 0.42, cartZ - 0.06);
+addBox(scene, 0.74, 0.22, 0.46, CART_GREEN, cartX, 0.42, cartZ + 0.05);
+addBox(scene, 0.78, 0.028, 0.02, CART_GOLD, cartX, 0.54, cartZ + 0.29);
+addBox(scene, 0.78, 0.028, 0.02, CART_GOLD, cartX, 0.3, cartZ + 0.29);
+addBox(scene, 0.028, 0.24, 0.02, CART_GOLD, cartX - 0.37, 0.42, cartZ + 0.29);
+addBox(scene, 0.028, 0.24, 0.02, CART_GOLD, cartX + 0.37, 0.42, cartZ + 0.29);
+addBox(scene, 0.02, 0.18, 0.016, CART_GOLD, cartX, 0.42, cartZ + 0.3);
+for (const [dx, dz] of [[-0.32, 0.16], [0.32, 0.16], [-0.32, -0.12], [0.32, -0.12]]) {
+  addBox(scene, 0.1, 0.16, 0.07, CART_INK, cartX + dx, 0.12, cartZ + dz);
+  addBox(scene, 0.045, 0.045, 0.08, CART_GOLD, cartX + dx, 0.12, cartZ + dz);
+}
+addBox(scene, 0.48, 0.05, 0.26, CART_INK, cartX, 0.64, cartZ + 0.04);
+addBox(scene, 0.42, 0.028, 0.2, CART_GOLD, cartX, 0.67, cartZ + 0.06);
+const coalMat = new THREE.MeshBasicMaterial({ color: 0xffb347 });
+const coal = new THREE.Mesh(boxGeo(0.3, 0.045, 0.18), coalMat);
+coal.position.set(cartX, 0.7, cartZ);
 scene.add(coal);
-addBox(scene, 0.07, 0.05, 0.07, 0x6a3e22, cartX - 0.08, 0.74, cartZ + 0.02);
-addBox(scene, 0.06, 0.045, 0.06, 0x8a5430, cartX + 0.07, 0.73, cartZ - 0.03);
-addBox(scene, 0.05, 0.04, 0.05, 0x5a3218, cartX + 0.01, 0.73, cartZ + 0.06);
-addBox(scene, 0.62, 0.18, 0.04, 0x2a2118, cartX, 0.86, cartZ + 0.2);
-const coalGlow = makeGlow(cartX, 0.72, cartZ, 0.85, 0xff7a2a);
-makeVendor(3.72, 2.28);
-makeCustomer(4.85, 2.42);
-makeCartChild(4.48, 2.55);
+const coalCore = new THREE.Mesh(boxGeo(0.12, 0.04, 0.08), new THREE.MeshBasicMaterial({ color: 0xfff0b8 }));
+coalCore.position.set(cartX, 0.73, cartZ);
+scene.add(coalCore);
+addBox(scene, 0.06, 0.045, 0.05, 0x6a3e22, cartX - 0.1, 0.76, cartZ + 0.02);
+addBox(scene, 0.05, 0.04, 0.045, 0x8a5430, cartX + 0.08, 0.75, cartZ - 0.02);
+addBox(scene, 0.045, 0.035, 0.04, 0xc47a3a, cartX + 0.01, 0.755, cartZ + 0.05);
+addBox(scene, 0.05, 0.95, 0.05, CART_INK, cartX, 1.15, cartZ - 0.02);
+const canopyStripes = 7;
+const canopySpan = 1.2;
+const canopyY = 1.62;
+for (let i = 0; i < canopyStripes; i += 1) {
+  const color = i % 2 ? 0xc8323c : 0xf6efe0;
+  const slice = canopySpan / canopyStripes;
+  const x = cartX - canopySpan / 2 + (i + 0.5) * slice;
+  addBox(scene, slice + 0.012, 0.04, 0.78, color, x, canopyY, cartZ);
+  addBox(scene, slice * 0.7, 0.07, 0.1, color, x, canopyY - 0.05, cartZ + 0.36);
+  addBox(scene, slice * 0.7, 0.07, 0.1, color, x, canopyY - 0.05, cartZ - 0.36);
+}
+addBox(scene, canopySpan + 0.04, 0.025, 0.03, CART_INK, cartX, canopyY - 0.04, cartZ + 0.4);
+addBox(scene, canopySpan + 0.04, 0.025, 0.03, CART_INK, cartX, canopyY - 0.04, cartZ - 0.4);
+addBox(scene, canopySpan * 0.9, 0.045, 0.66, SNOW_CAP, cartX, canopyY + 0.045, cartZ);
+const signY = 1.28;
+addBox(scene, 1.22, 0.22, 0.04, CART_INK, cartX - 0.05, signY, cartZ + 0.42);
+addBox(scene, 1.12, 0.15, 0.025, 0xf3e2c0, cartX - 0.05, signY, cartZ + 0.45);
+addBox(scene, 1.16, 0.02, 0.016, CART_GOLD, cartX - 0.05, signY + 0.09, cartZ + 0.47);
+addBox(scene, 1.16, 0.02, 0.016, CART_GOLD, cartX - 0.05, signY - 0.09, cartZ + 0.47);
+const coalGlow = makeGlow(cartX, 0.74, cartZ + 0.05, 1.15, 0xffc25a);
+const vendorRim = new THREE.PointLight(0xffc25a, 1.7, 4.2, 2);
+vendorRim.position.set(cartX - 0.2, 0.9, cartZ + 0.12);
+scene.add(vendorRim);
+makeVendor(cartX - 0.62, cartZ + 0.02);
+makeCustomer(cartX + 0.66, cartZ + 0.18);
+makeCartChild(cartX + 0.08, cartZ + 0.55);
 makeBonnet(-3.85, 1.85);
-trackSign("chestnut", "Hot Chestnuts", cartX, 0.86, cartZ + 0.24);
+trackSign("chestnut", "Hot Chestnuts", cartX - 0.05, signY, cartZ + 0.52);
+
+function addShadow(parent, x, y, z, w, d) {
+  const mesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(w, d),
+    new THREE.MeshBasicMaterial({
+      color: 0x243044,
+      transparent: true,
+      opacity: 0.46,
+      depthWrite: false,
+    }),
+  );
+  mesh.rotation.x = -Math.PI / 2;
+  mesh.position.set(x, y, z);
+  parent.add(mesh);
+}
+addShadow(scene, cartX, 0.105, cartZ, 1.15, 0.85);
+addShadow(scene, cartX - 0.62, 0.105, cartZ + 0.02, 0.38, 0.26);
+addShadow(scene, cartX + 0.66, 0.105, cartZ + 0.18, 0.34, 0.24);
+addShadow(scene, cartX + 0.08, 0.105, cartZ + 0.55, 0.26, 0.2);
+addShadow(scene, -3.85, 0.105, 1.85, 0.32, 0.22);
+addShadow(figures[0].group, 0, 0.105, 0, 0.32, 0.22);
+addShadow(figures[1].group, 0, 0.105, 0, 0.34, 0.24);
 
 const wisps = [];
 for (let i = 0; i < 4; i += 1) {
@@ -1018,8 +1116,8 @@ for (let i = 0; i < 4; i += 1) {
     map: wispTex,
     transparent: true,
     depthWrite: false,
-    opacity: 0.45,
-    color: 0xf4f0ea,
+    opacity: 0.9,
+    color: 0xffffff,
   });
   const sprite = new THREE.Sprite(mat);
   sprite.scale.set(0.16, 0.16, 0.16);
@@ -1081,7 +1179,9 @@ function applyTint(tint) {
   fill.color.set(tint.fill);
   snowMat.color.set(tint.snow);
   snowMat.opacity = tint.flake;
-  paintSky(skyCanvas, tint.skyTop, tint.skyHorizon);
+  skyTopColor = tint.skyTop;
+  skyHorizonColor = tint.skyHorizon;
+  paintSky(skyCanvas, skyTopColor, skyHorizonColor);
   skyTex.needsUpdate = true;
   renderer.setClearColor(tint.skyTop);
   scene.fog = tint.fog ? new THREE.FogExp2(tint.fog, tint.fogDensity) : null;
@@ -1110,12 +1210,42 @@ function frameCamera() {
   const width = window.innerWidth || 1;
   const height = window.innerHeight || 1;
   const aspect = width / height;
-  const portrait = aspect < 0.95;
+  const portrait = aspect < 1;
   camera.aspect = aspect;
   if (portrait) {
-    camera.fov = 58;
-    camera.position.set(0.42, 1.12, 11.4);
-    camera.lookAt(0.02, 4.05, -0.2);
+    const cam = new THREE.Vector3(0.05, 1.15, 22.6);
+    camera.position.copy(cam);
+    const look = new THREE.Vector3(0.15, 5.4, -0.25);
+    const fit = [
+      new THREE.Vector3(-7.35, 1.5, 0.3),
+      new THREE.Vector3(7.55, 2.5, 0.35),
+      new THREE.Vector3(-6.6, 1.9, 1.2),
+      new THREE.Vector3(cartX - 0.85, 1.5, cartZ + 0.55),
+      new THREE.Vector3(cartX + 0.85, 1.65, cartZ + 0.5),
+    ];
+    for (let pass = 0; pass < 6; pass += 1) {
+      camera.lookAt(look);
+      camera.updateMatrixWorld();
+      const camRight = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0);
+      const forward = new THREE.Vector3();
+      camera.getWorldDirection(forward);
+      let maxTan = 0.2;
+      for (const point of fit) {
+        const rel = point.clone().sub(cam);
+        const depth = rel.dot(forward);
+        if (depth < 0.3) continue;
+        maxTan = Math.max(maxTan, Math.abs(rel.dot(camRight)) / depth);
+      }
+      const hFov = 2 * Math.atan(maxTan / 0.8);
+      const vFov = 2 * Math.atan(Math.tan(hFov / 2) / aspect);
+      camera.fov = THREE.MathUtils.clamp(THREE.MathUtils.radToDeg(vFov), 32, 100);
+      camera.updateProjectionMatrix();
+      const snowN = new THREE.Vector3(0.2, 0.1, 4.8).project(camera).y;
+      const delta = (snowN - (-0.9)) * 5;
+      if (Math.abs(delta) < 0.03) break;
+      look.y += delta;
+    }
+    camera.lookAt(look);
   } else {
     // Same yaw and pitch as dfc78b7, pulled back and recentered so the row fits.
     camera.fov = 38;
@@ -1126,14 +1256,14 @@ function frameCamera() {
   }
   camera.updateProjectionMatrix();
   const dpr = Math.max(1, Math.round(window.devicePixelRatio || 1));
+  const bufW = Math.max(80, Math.round((width * dpr) / PIXEL));
+  const bufH = Math.max(80, Math.round((height * dpr) / PIXEL));
   renderer.setPixelRatio(1);
-  renderer.setSize(
-    Math.max(80, Math.round((width * dpr) / PIXEL)),
-    Math.max(80, Math.round((height * dpr) / PIXEL)),
-    false,
-  );
+  renderer.setSize(bufW, bufH, false);
   canvas.style.width = `${width}px`;
   canvas.style.height = `${height}px`;
+  syncSky(bufW, bufH);
+  if (skyCount) skyCount.hidden = !portrait;
   placeSigns();
 }
 
@@ -1153,6 +1283,23 @@ let shownDate = null;
 let lastSpokenMinute = null;
 let latest = null;
 
+function paintSkyCount(cd) {
+  if (!skyCount) return;
+  if (cd.off) {
+    skyCount.innerHTML = `<div class="sky-off">You're off!</div>`;
+    return;
+  }
+  const cells = [
+    [cd.days, "Days"],
+    [cd.hours, "Hours"],
+    [cd.minutes, "Mins"],
+    [cd.seconds, "Secs"],
+  ];
+  skyCount.innerHTML = cells
+    .map(([n, label]) => `<div class="sky-cell"><div class="sky-num">${String(n).padStart(2, "0")}</div><div class="sky-label">${label}</div></div>`)
+    .join("");
+}
+
 function refreshBoards(force) {
   const now = currentNow();
   const second = Math.floor(now / 1000);
@@ -1163,6 +1310,7 @@ function refreshBoards(force) {
     shownSecond = second;
     paintCountdown(toyBoard, cd);
     toyTex.needsUpdate = true;
+    paintSkyCount(cd);
   }
   if (verse.dateKey !== shownDate) {
     shownDate = verse.dateKey;
@@ -1208,22 +1356,25 @@ function stepLamps(time, calm) {
     lamp.light.color.setRGB(r, g, b);
     lamp.mat.color.setRGB(r, Math.min(1, g + 0.08), b * 0.7);
     lamp.light.intensity = lamp.base * flicker * lampScale;
-    lamp.halo.material.opacity = 0.55 * flicker;
-    lamp.pool.material.opacity = 0.42 * flicker;
+    lamp.halo.material.opacity = 0.95 * flicker;
+    lamp.bloom.material.opacity = 0.48 * flicker;
+    lamp.pool.material.opacity = 0.72 * flicker;
   }
   const coalFlicker = calm ? 1 : 0.82 + Math.sin(time * 6.4) * 0.12 + Math.sin(time * 2.2) * 0.06;
-  coalMat.color.setRGB(1, 0.32 + 0.18 * coalFlicker, 0.06);
-  coalGlow.halo.material.opacity = 0.7 * coalFlicker;
-  coalGlow.pool.material.opacity = 0.5 * coalFlicker;
+  coalMat.color.setRGB(1, 0.58 + 0.14 * coalFlicker, 0.2);
+  coalGlow.halo.material.opacity = 0.9 * coalFlicker;
+  coalGlow.bloom.material.opacity = 0.45 * coalFlicker;
+  coalGlow.pool.material.opacity = 0.55 * coalFlicker;
+  vendorRim.intensity = 1.65 * coalFlicker;
 }
 
 function stepWisps(dt, calm) {
   for (const wisp of wisps) {
     if (!calm) wisp.age += dt * 0.35;
     const t = wisp.age % 1;
-    wisp.sprite.position.set(cartX + Math.sin(t * 8) * 0.05, 0.78 + t * 0.55, cartZ);
-    wisp.sprite.material.opacity = (1 - t) * 0.55;
-    wisp.sprite.scale.setScalar(0.12 + t * 0.12);
+    wisp.sprite.position.set(cartX + 0.34 + Math.sin(t * 8) * 0.05, 0.8 + t * 0.9, cartZ + 0.38);
+    wisp.sprite.material.opacity = (1 - t) * 0.95;
+    wisp.sprite.scale.setScalar(0.22 + t * 0.22);
   }
 }
 

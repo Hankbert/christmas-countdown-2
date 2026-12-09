@@ -60,9 +60,55 @@
     .shop-sign.chestnut {
       font-family: "IM Fell English", Georgia, serif;
       font-style: italic;
-      font-size: 16px;
-      letter-spacing: 0.03em;
-      color: #f8e0b0;
+      font-size: 15px;
+      letter-spacing: 0.02em;
+      color: #3a2418;
+      text-shadow: none;
+    }
+    #sky-count {
+      position: absolute;
+      left: 50%;
+      top: 2.8vh;
+      transform: translateX(-50%);
+      display: flex;
+      gap: 2.2vw;
+      align-items: flex-end;
+      justify-content: center;
+      width: max-content;
+      max-width: 96vw;
+    }
+    #sky-count[hidden] {
+      display: none !important;
+    }
+    .sky-cell {
+      text-align: center;
+      min-width: 4.2em;
+    }
+    .sky-num {
+      font-family: Cinzel, Palatino, "Palatino Linotype", serif;
+      font-weight: 700;
+      font-size: clamp(42px, 12.5vw, 84px);
+      line-height: 0.88;
+      letter-spacing: 0.04em;
+      color: #f6e2b8;
+      text-shadow: 0 2px 0 #2a1a10, 0 0 18px rgba(255, 186, 90, 0.4);
+    }
+    .sky-label {
+      margin-top: 0.35em;
+      font-family: "IM Fell English", Georgia, serif;
+      font-size: clamp(13px, 3.2vw, 20px);
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: #f2c14b;
+      text-shadow: 0 1px 0 #2a1a10;
+    }
+    .sky-off {
+      font-family: "Playfair Display SC", Georgia, serif;
+      font-weight: 700;
+      font-size: clamp(44px, 12vw, 80px);
+      letter-spacing: 0.06em;
+      color: #f6e2b8;
+      text-shadow: 0 2px 0 #2a1a10, 0 0 18px rgba(255, 186, 90, 0.4);
     }
     .sr-only {
       position: absolute;
@@ -86,7 +132,9 @@
 </head>
 <body>
   <canvas id="view"></canvas>
-  <div id="signs"></div>
+  <div id="signs">
+    <div id="sky-count" hidden aria-hidden="true"></div>
+  </div>
   <p id="readout" class="sr-only" aria-live="polite"></p>
   <script type="module" src="./js/main.js"></script>
 </body>
